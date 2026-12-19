@@ -109,3 +109,51 @@ nav{right:max(3%,env(safe-area-inset-right))}
   #returnHint{font-size:3.2dvh}
   dl div{padding:1.6dvh 0}
 }
+
+/* 管理者用キーパッド */
+#panel:not(.unlocked){display:none}
+.pinControls{margin-top:12px;flex-wrap:wrap;gap:5px}
+#pinToggle{display:flex;gap:10px;align-items:center;padding:0;border:0;background:none}
+#pinToggle span{background:#786c5e;color:white;font-size:13px;border-radius:24px;padding:3px 11px}
+#pinToggle[aria-checked=true] span{background:var(--red)}
+#pinNotice{color:#82532c;font-size:14px}
+#pinDialog{
+  --diam:clamp(46px,min(19vw,10.5dvh),104px);
+  --space:clamp(7px,1.55dvh,18px);
+  width:min(94vw,calc(var(--diam)*5 + 46px));max-width:96vw;
+  max-height:96dvh;margin:auto;text-align:center;
+  padding:clamp(18px,3.5dvh,38px) 12px;
+  border:4px double var(--gold);border-radius:16px;
+  background:radial-gradient(ellipse at top,#fffefa,#fff6e2 88%);
+  box-shadow:0 16px 65px #28110655;
+}
+#pinDialog::backdrop{background:#33170280;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.pinBrand{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--red);font:bold clamp(14px,1.9dvh,19px) var(--serif);letter-spacing:.16em}
+.pinBrand svg{width:1.2em;height:1.2em;fill:var(--gold)}
+.pinBrand::before,.pinBrand::after{content:"";width:3.5em;height:1px;background:#cdae72}
+#pinTitle{font:bold clamp(19px,min(5.4vw,3.15dvh),32px) var(--serif);margin:var(--space) 0 6px;color:var(--ink)}
+#pinHelp,#pinFeedback{font-size:clamp(13px,min(3.6vw,1.9dvh),18px);line-height:1.35;color:#795836}
+#pinDots{display:flex;justify-content:center;gap:calc(var(--diam)*.26);margin:calc(var(--space)*1.5) auto var(--space)}
+#pinDots i{width:clamp(14px,1.9dvh,20px);aspect-ratio:1;border-radius:50%;border:1.5px solid #a58045}
+#pinDots i.filled{background:#15100d;border-color:#15100d}
+#pinFeedback{min-height:2.8em;color:var(--red);padding-bottom:4px}
+#pinPad{display:grid;grid-template-columns:repeat(3,var(--diam));justify-content:center;align-items:center;justify-items:center;gap:var(--space) min(8vw,calc(var(--diam)*.47))}
+#pinPad button{border-radius:50%;padding:0;display:grid;place-items:center;width:var(--diam);height:var(--diam);font:normal calc(var(--diam)*.46)/1.1 system-ui,sans-serif;
+  color:#7e1a10;border:1px solid #c6a05c;background:#fffdfa;box-shadow:0 3px 4px #7b4a1414}
+#pinPad button:enabled:active{background:var(--red);color:white}
+#pinPad button:disabled{opacity:.48}
+#pinPad #pinCancel,#pinPad #pinDelete{border:0;background:none;color:var(--red);box-shadow:none;border-radius:8px;font-size:clamp(13px,3.6vw,18px)}
+#pinPad #pinCancel{width:max-content;max-width:31vw}
+#pinDelete svg{width:clamp(24px,4dvh,34px)}
+@media(max-height:570px){
+  #pinDialog{padding:10px;--space:5px}
+  #pinTitle{font-size:17px}
+  #pinDots{margin:6px 0}
+  .pinBrand{display:none}
+  #pinPad #pinCancel{font-size:12px}
+}
+@media(max-width:400px){
+  .pinControls{font-size:13px}
+  #pinToggle{gap:3px}
+  #pinToggle span{padding:3px 6px}
+}

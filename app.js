@@ -238,7 +238,7 @@ function reveal(index) {
   }, 3000);
 }
 $('draw').onclick = () => {
-  if (busy || $('panel').open) return;
+  if (busy || $('panel').open || $('pinDialog').open) return;
   busy = true;
   $('draw').disabled = true;
   $('home').classList.add('busy');
@@ -308,63 +308,263 @@ function historyView() {
   $('history').textContent = '直近30件\n'+records.slice(-30).reverse().map(([time,i])=>formatTime(time)+'　'+ranks[i]).join('\n');
   $('export').disabled = $('clear').disabled = !records.length;
 }
-function openAdmin() {
-  if (busy) return;
-  historyView();
-  fill(config);
-  $('status').textContent = offline;
-  document.querySelector('details').open = false;
-  $('panel').showModal();
-  $('panel').scrollTop = 0;
-}
-$('admin').onclick = openAdmin;
-$('close').onclick = () => $('panel').close();
-$('reset').onclick = () => {
-  if (confirm('確率・文章・音量を初期値に戻しますか？ 保存するまで変更は反映されません。')) fill(defaults);
-};
-$('clear').onclick = () => {
-  if (!confirm('この端末の抽選履歴をすべて消去し、累計を0回にします。元には戻せません。')) return;
-  try {
-    localStorage.removeItem(historyKey);
-    records = [];
+// 管理者の認証状態は開いているダイアログ内に限る。設定と履歴のキーは変更しない。
+const openAdmin = (() => {
+  const panel = $('panel'), dialog = $('pinDialog'), pad = $('pinPad');
+  const pinKey = key + 'pin';
+  const iterations = 600000;
+  const prompts = {
+    setup:['PINコードを登録','この端末で使う4桁の数字を決めてください'],
+    login:['PINコードを入力','4桁の数字で管理画面を開きます'],
+    change:['現在のPINコードを入力','確認後、新しいPINコードを登録します'],
+    newPin:['新しいPINコードを入力','新しい4桁の数字を決めてください'],
+    repeat:['もう一度入力','確認のため同じ4桁を入力してください'],
+    disable:['現在のPINコードを入力','認証をオフにすると誰でも設定を開けます'],
+    enable:['現在のPINコードを入力','この端末のPINコード認証をオンにします']
+  };
+  const wrong = 'PINコードが正しくありません';
+  const unavailable = 'PINを確認できません。HTTPS接続と端末の保存設定をご確認ください。';
+  let flow = null, timer, session = null;
+
+  function readPin() {
+    const raw = localStorage.getItem(pinKey);
+    if (raw === null) return null;
+    const record = JSON.parse(raw);
+    if (record?.version !== 1 || typeof record.enabled !== 'boolean' ||
+        !/^[a-f0-9]{32}$/.test(record.salt) || !/^[a-f0-9]{64}$/.test(record.hash) ||
+        !Number.isInteger(record.failures) || record.failures<0 || record.failures>4 ||
+        !Number.isSafeInteger(record.until) || record.until<0) throw Error('Invalid PIN record');
+    return record;
+  }
+  const hex = bytes => Array.from(bytes,b => b.toString(16).padStart(2,'0')).join('');
+  async function derive(digits, salt) {
+    const input = await crypto.subtle.importKey('raw',new TextEncoder().encode(digits),
+      'PBKDF2',false,['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({
+      name:'PBKDF2',hash:'SHA-256',iterations,
+      salt:Uint8Array.from(salt.match(/../g),pair=>parseInt(pair,16))
+    },input,256);
+    return hex(new Uint8Array(bits));
+  }
+  function renderDots() {
+    const n = flow?.digits.length || 0;
+    Array.from($('pinDots').children).forEach((dot,i)=>dot.classList.toggle('filled',i<n));
+    $('pinDots').setAttribute('aria-label',n+'桁入力済み');
+  }
+  function secondsLeft() {
+    return Math.max(0,Math.ceil(((flow?.record?.until || 0)-Date.now())/1000));
+  }
+  function refresh() {
+    clearTimeout(timer);
+    if (!flow) return;
+    const left = secondsLeft();
+    $('pinTimer').textContent = left ? 'あと'+left+'秒で再入力できます' : '';
+    for (const button of pad.children) {
+      button.disabled = button.id!=='pinCancel' && !!(left || flow.pending);
+    }
+    if (left) timer=setTimeout(refresh,250);
+  }
+  function step(name, message='') {
+    flow.stage = name;
+    flow.pending = false;
+    flow.digits = '';
+    [$('pinTitle').textContent,$('pinHelp').textContent] = prompts[name];
+    $('pinError').textContent = message;
+    renderDots();
+    refresh();
+  }
+  function cancelPin() {
+    clearTimeout(timer);
+    flow = null;
+    renderDots();
+    dialog.close();
+  }
+  function lock() {
+    cancelPin();
+    session = null;
+    panel.classList.remove('unlocked');
+    panel.close();
+  }
+  function failClosed() {
+    lock();
+    warn(unavailable);
+  }
+  function canManage() {
+    return !!session && panel.open && !dialog.open && panel.classList.contains('unlocked');
+  }
+  function showState(message) {
+    $('pinToggle').setAttribute('aria-checked',String(session.enabled));
+    $('pinToggle').firstElementChild.textContent = session.enabled ? 'オン' : 'オフ';
+    $('pinNotice').textContent = message;
+  }
+  function unlock(record, message='') {
+    if (busy || panel.open) return;
+    session = record;
     historyView();
-    warn('');
-  } catch { alert('履歴を消去できませんでした。'); }
-};
-$('export').onclick = () => {
-  const rows = records.map(([t,i],n)=>[n+1,formatTime(t),ranks[i]].join(','));
-  const file = new Blob(['\uFEFF回数,抽選日時,結果\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = 'omikuji-'+Date.now()+'.csv';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(()=>URL.revokeObjectURL(link.href),60000);
-};
-$('settings').onsubmit = event => {
-  event.preventDefault();
-  if (total()!==100) {
-    $('error').textContent = '当選確率の合計を100％にしてください。';
-    return;
+    fill(config);
+    showState(message);
+    $('status').textContent = offline;
+    panel.querySelector('details').open = false;
+    panel.classList.add('unlocked');
+    panel.showModal();
+    panel.scrollTop = 0;
   }
-  const messages = fields.map(group=>Array.from(group.querySelectorAll('input'),input=>input.value.trim()));
-  const invalid = messages.findIndex(row=>row.includes(''));
-  if (invalid!==-1) {
-    selectRank(invalid);
-    $('error').textContent = ranks[invalid]+'の文章をすべて入力してください。';
-    return;
+  function request(action='login') {
+    if (busy || dialog.open || (action==='login' ? panel.open : !canManage())) return;
+    try {
+      const record = readPin();
+      if (action==='login' && record?.enabled===false) return unlock(record);
+      if (!window.crypto?.subtle || (!record && action!=='login')) return failClosed();
+      flow = {action,record,candidate:null};
+      step(record ? action : 'setup',secondsLeft() ? wrong : '');
+      dialog.showModal();
+      dialog.scrollTop=0;
+    } catch { failClosed(); }
   }
-  const next = {volume:+$('volume').value, weights:getWeights(), messages};
-  try {
-    localStorage.setItem(configKey,JSON.stringify(next));
-  } catch {
-    $('error').textContent = '端末に保存できません。空き容量とブラウザ設定をご確認ください。';
-    return;
+
+  // キャンセルや別タブの更新後に、古い検証結果で画面を開かない。
+  function current(attempt) {
+    if (flow!==attempt || !dialog.open) return false;
+    if (JSON.stringify(readPin())!==JSON.stringify(attempt.record)) {
+      lock();
+      return false;
+    }
+    return true;
   }
-  stopSound();
-  config = next;
-  muted = false;
-  updateSound();
-  $('panel').close();
-};
+  function persist(record) {
+    localStorage.setItem(pinKey,JSON.stringify(record));
+    flow.record = record;
+    if (session) session = record;
+  }
+  function complete(message) {
+    const {record,action} = flow;
+    cancelPin();
+    if (action==='login') unlock(record,message);
+    else showState(message);
+  }
+  async function verify(attempt) {
+    const {digits,stage,record,candidate} = attempt;
+    attempt.pending = true;
+    refresh();
+    try {
+      if (stage==='setup' || stage==='newPin') {
+        const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+        const hash = await derive(digits,salt);
+        if (!current(attempt)) return;
+        attempt.candidate = {salt,hash};
+        step('repeat');
+        return;
+      }
+      const expected = stage==='repeat' ? candidate : record;
+      const hash = await derive(digits,expected.salt);
+      if (!current(attempt)) return;
+      if (stage==='repeat') {
+        if (hash!==candidate.hash) {
+          attempt.candidate = null;
+          step(record ? 'newPin' : 'setup','入力が一致しません。もう一度お試しください');
+          return;
+        }
+        persist({version:1,...candidate,enabled:record?.enabled ?? true,failures:0,until:0});
+        complete(record ? 'PINコードを変更しました' : 'PINコードを登録しました');
+        return;
+      }
+      if (hash!==record.hash) {
+        const failures = record.failures+1;
+        persist({...record,failures:failures%5,until:failures===5 ? Date.now()+30000 : 0});
+        step(stage,wrong);
+        return;
+      }
+      const enabled = stage==='enable' || (stage!=='disable' && record.enabled);
+      const verified = {...record,enabled,failures:0,until:0};
+      if (record.failures || record.until || record.enabled!==enabled) persist(verified);
+      if (stage==='change') step('newPin');
+      else complete(stage==='login' ? '' : 'PINコード認証を'+(enabled?'オン':'オフ')+'にしました');
+    } catch { if (flow===attempt) failClosed(); }
+  }
+  function enter(value) {
+    if (!flow || flow.pending || secondsLeft()) return;
+    if (value==='Backspace') flow.digits = flow.digits.slice(0,-1);
+    else if (/^[0-9]$/.test(value)) flow.digits += value;
+    else return;
+    $('pinError').textContent = '';
+    renderDots();
+    if (flow.digits.length===4) verify(flow);
+  }
+  pad.onclick = event => {
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    if (button.id==='pinCancel') cancelPin();
+    else enter(button.id==='pinDelete' ? 'Backspace' : button.textContent);
+  };
+  document.addEventListener('keydown',event => {
+    if (!dialog.open) return;
+    if (/^[0-9]$/.test(event.key) || event.key==='Backspace') {
+      event.preventDefault();
+      if (!event.repeat) enter(event.key);
+    }
+  });
+  dialog.oncancel = e => { e.preventDefault(); cancelPin(); };
+  panel.oncancel = e => { e.preventDefault(); lock(); };
+  panel.onclose = () => { if (session && !panel.open) lock(); };
+  $('close').onclick = lock;
+  $('pinChange').onclick = () => request('change');
+  $('pinToggle').onclick = () => request(session.enabled ? 'disable' : 'enable');
+  window.addEventListener('pagehide',lock);
+  window.addEventListener('storage',e=>{ if (e.key===pinKey || e.key===null) lock(); });
+
+  $('reset').onclick = () => {
+    if (!canManage()) return;
+    if (confirm('確率・文章・音量を初期値に戻しますか？ 保存するまで変更は反映されません。')) fill(defaults);
+  };
+  $('clear').onclick = () => {
+    if (!canManage()) return;
+    if (!confirm('この端末の抽選履歴をすべて消去し、累計を0回にします。元には戻せません。')) return;
+    try {
+      localStorage.removeItem(historyKey);
+      records = [];
+      historyView();
+      warn('');
+    } catch { alert('履歴を消去できませんでした。'); }
+  };
+  $('export').onclick = () => {
+    if (!canManage()) return;
+    const rows = records.map(([t,i],n)=>[n+1,formatTime(t),ranks[i]].join(','));
+    const file = new Blob(['\uFEFF回数,抽選日時,結果\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = 'omikuji-'+Date.now()+'.csv';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  };
+  $('settings').onsubmit = event => {
+    event.preventDefault();
+    if (!canManage()) return;
+    if (total()!==100) {
+      $('error').textContent = '当選確率の合計を100％にしてください。';
+      return;
+    }
+    const messages = fields.map(group=>Array.from(group.querySelectorAll('input'),input=>input.value.trim()));
+    const invalid = messages.findIndex(row=>row.includes(''));
+    if (invalid!==-1) {
+      selectRank(invalid);
+      $('error').textContent = ranks[invalid]+'の文章をすべて入力してください。';
+      return;
+    }
+    const next = {volume:+$('volume').value, weights:getWeights(), messages};
+    try {
+      localStorage.setItem(configKey,JSON.stringify(next));
+    } catch {
+      $('error').textContent = '端末に保存できません。空き容量とブラウザ設定をご確認ください。';
+      return;
+    }
+    stopSound();
+    config = next;
+    muted = false;
+    updateSound();
+    lock();
+  };
+  return () => request();
+})();
+$('admin').onclick = openAdmin;

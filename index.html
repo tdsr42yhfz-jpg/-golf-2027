@@ -49,9 +49,28 @@
 </section>
 <div id="confetti"></div>
 <p id="alert" role="alert" hidden></p>
+<dialog id="pinDialog" aria-labelledby="pinTitle" aria-describedby="pinHelp">
+<div class="pinBrand"><svg aria-hidden="true"><use href="#plum"/></svg>管理者専用</div>
+<h2 id="pinTitle" aria-live="polite"></h2>
+<div id="pinHelp"></div>
+<div id="pinDots" aria-label="未入力"><i></i><i></i><i></i><i></i></div>
+<div id="pinFeedback"><div id="pinError" role="alert"></div><div id="pinTimer" role="status"></div></div>
+<div id="pinPad">
+<button>1</button><button>2</button><button>3</button>
+<button>4</button><button>5</button><button>6</button>
+<button>7</button><button>8</button><button>9</button>
+<button id="pinCancel">キャンセル</button><button>0</button>
+<button id="pinDelete" aria-label="1桁削除"><svg viewBox="0 0 28 22"><path d="M2 11l7-9h15q2 0 2 2v14q0 2-2 2H9Z M13 7l8 8m0-8-8 8"/></svg></button>
+</div>
+</dialog>
 <dialog id="panel" aria-labelledby="heading">
 <div class="row"><h2 id="heading">管理画面</h2><button id="close" aria-label="閉じる">×</button></div>
 <div id="status"></div>
+<div class="row pinControls">
+<button id="pinToggle" type="button" role="switch" aria-checked="true">PINコード認証 <span></span></button>
+<button id="pinChange" type="button">PINコードを変更</button>
+</div>
+<div id="pinNotice" role="status"></div>
 <details>
 <summary>抽選履歴　累計 <strong id="count"></strong> 回</summary>
 <p id="summary"></p><div id="history"></div>
