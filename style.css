@@ -1,0 +1,111 @@
+@font-face{font-family:Yuji;src:url(brush.ttf)}
+*{box-sizing:border-box}
+:root{--red:#ac1b12;--gold:#b4822e;--ink:#301c13;--serif:"Hiragino Mincho ProN","Noto Serif CJK JP",serif;color:var(--ink);font-family:var(--serif)}
+body{margin:0;background:#fff2db url(scene.webp) center /109% 100% no-repeat;height:100vh;height:100dvh;display:grid;place-items:center;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{cursor:pointer;color:inherit;font:inherit;background:none;border:none;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:disabled{cursor:default}
+button svg{stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+#home{text-align:center;position:absolute;inset:0}
+header{position:absolute;top:6%;width:100%}
+.year{display:flex;align-items:center;justify-content:center;gap:.56em;font:bold min(4.4vh,3.4vw)/1 Georgia,serif;color:#9f2417;letter-spacing:.14em}
+.year svg{width:.69em;height:.69em;fill:var(--gold)}
+.year:after,.year:before{content:"";width:3.1em;height:2px;background:linear-gradient(90deg,transparent,#bc862b)}
+.year:after{transform:rotate(180deg)}
+h1{font:400 min(9.6vh,6.18vw)/1.23 Yuji,var(--serif);margin:1.6vh 0 0;letter-spacing:.012em;text-shadow:0 2px 4px #fff7df}
+h1 span{color:var(--red);margin-right:.09em}
+#draw{position:absolute;top:29%;bottom:7.8%;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;justify-content:space-between;align-items:center}
+.box{position:relative;height:77%;aspect-ratio:1;display:block}
+.box:before{content:"";position:absolute;inset:88% -10% -6%;background:radial-gradient(ellipse,#59230999,transparent 69%)}
+.box img{height:100%;width:100%;display:block;position:relative;left:1%;filter:drop-shadow(2px 6px 4px #7b3d102d);transform-origin:50% 80%}
+.cta{position:relative;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:.55em;background:linear-gradient(#d92a1d,#ab1007 85%);color:#fff9e5;font-size:min(3.25vh,2.6vw);font-weight:bold;letter-spacing:.1em;border-radius:3em;border:2px solid #aa7019;box-shadow:0 4px 0 #8d460f,0 8px 15px #7d351e42,inset 0 0 0 2px #ffe492;height:16%;width:15.6em;text-shadow:0 1px 2px #772000}
+.cta svg{width:1.3em;height:1.3em}
+#draw:active .cta{transform:translateY(2px)}
+nav{position:absolute;right:2.3%;bottom:max(3%,env(safe-area-inset-bottom));display:flex;gap:10px}
+nav button{width:clamp(45px,6vh,62px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:#fffaf0ed;border:1px solid #b88b49;color:#734219;box-shadow:0 2px 5px #74491930}
+nav svg{width:53%}
+[aria-pressed=false] #mute,[aria-pressed=true] #wave{display:none}
+.busy .box img{animation:shake .32s ease-in-out 4,lift .36s 1.28s both}
+.busy .cta svg{display:none}
+@keyframes shake{25%{transform:translate(-4%,-5%) rotate(-10deg)}75%{transform:translate(4%,-5%) rotate(10deg)}}
+@keyframes lift{to{transform:translateY(-6%) scale(1.1);opacity:0}}
+#result{width:min(71vw,104vh);max-height:96%;overflow:auto;text-align:center;background:linear-gradient(120deg,#fff8e6,#fffdfa,#fff6dd);border:5px double var(--gold);outline:1px solid var(--gold);outline-offset:-13px;box-shadow:0 12px 40px #602e1450;padding:4.5vh 4vw 3.5vh;animation:appear .45s ease-out}
+@keyframes appear{from{opacity:.3;transform:scale(.84)}}
+#result .year{font:normal 3vh Yuji,var(--serif);letter-spacing:.05em}
+#rank{font:normal 15vh/1.2 Yuji,var(--serif);letter-spacing:.15em;text-indent:.15em;color:var(--red);margin:1vh 0}
+dl{margin:2vh 0 3vh;border-top:1px solid #c89947}
+dl div{display:flex;align-items:center;padding:2.25vh 0;border-bottom:1px solid #d9b26a;text-align:left;gap:2vw}
+dt{font:normal min(3.55vh,2.55vw) Yuji,var(--serif);width:4.3em;flex:none;text-align:center;color:var(--red)}
+dd{margin:0;font-size:min(2.85vh,2.03vw);line-height:1.5;font-weight:bold;overflow-wrap:anywhere}
+#backdrop{position:absolute;inset:0;width:100%;height:100%;appearance:none}
+#result{position:relative}
+#returnHint{font:2vh sans-serif;color:#795836;visibility:hidden}
+#backdrop:not([hidden]) + #result #returnHint{visibility:visible;animation:hintIn 1.2s ease both}
+@keyframes hintIn{from{opacity:0}to{opacity:1}}
+#confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#confetti i{position:absolute;top:-4vh;width:1vh;height:1.7vh;animation:fall 3s ease-in forwards}
+@keyframes fall{to{transform:translate(6vw,109vh) rotate(700deg) rotateY(540deg)}}
+#alert{position:absolute;bottom:0;background:#fff;color:var(--red);padding:.4em}
+@media(orientation:portrait){
+body{background-size:auto 100%}
+header{top:12%}
+h1{font-size:9vw}
+.year{font-size:6vw}
+.box{height:auto;width:min(76vw,42vh)}
+#draw{top:33%;bottom:auto;gap:4vh}
+.cta{height:3em;font-size:4.6vw}
+#result{width:94vw;padding:5vw}
+#result .year,dt{font-size:4vw}
+dd{font-size:3.7vw}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}#confetti{display:none}}
+dialog{border:1px solid var(--gold);border-radius:14px;padding:20px 28px;width:min(90vw,780px);max-height:94vh;color:inherit;background:#fffaf0;font:16px/1.5 system-ui,sans-serif;overscroll-behavior:contain}
+dialog::backdrop{background:#2c130780;backdrop-filter:blur(4px)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+dialog h2,dialog h3{margin:8px 0}
+dialog h2{font: bold 26px var(--serif);color:var(--red)}
+dialog button,input{background:white;border:1px solid #d3ba96;border-radius:7px;font:inherit;min-height:44px;padding:6px 12px}
+dialog button[aria-pressed=true],#save{background:var(--red);color:white}
+#close{font-size:24px;line-height:1;width:44px}
+#status,#history{font-size:14px;color:#6a5138}
+details{padding:12px 0;border-block:1px solid #dbc6a6;margin:12px 0}
+summary{cursor:pointer}
+#history{max-height:135px;overflow:auto;white-space:pre-line;margin:10px 0}
+#volume{flex:1;min-width:60px;accent-color:var(--red)}
+#weights,#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center}
+#weights input{width:100%;text-align:center;display:block;margin-top:4px}
+#messages label{display:flex;align-items:center;gap:10px;margin:10px 0}
+#messages span{width:4.1em}
+#messages input{flex:1;min-width:0}
+#error,.bad{color:var(--red)}
+@media(max-width:540px){dialog{padding:12px;font-size:14px;width:98vw}dialog button,input{padding:4px}#weights,#tabs{gap:3px}}
+/* Mobile Safari: reserve room for browser controls and the home indicator. */
+body{position:relative}
+nav{right:max(3%,env(safe-area-inset-right))}
+@media(orientation:portrait){
+  body{background-size:auto 100%}
+  #home{top:env(safe-area-inset-top);bottom:0}
+  header{top:9%}
+  h1{font-size:min(9vw,6dvh);margin-top:1dvh}
+  .year{font-size:min(6vw,4dvh)}
+  #draw{top:27%;bottom:max(16%,calc(env(safe-area-inset-bottom) + 60px));gap:0}
+  .box{width:min(76vw,42dvh);max-height:79%}
+  .cta{font-size:min(4.6vw,3dvh);height:3em;flex-shrink:0}
+  #rank{font-size:min(20vw,13dvh)}
+  #returnHint{font-size:clamp(12px,2dvh,16px)}
+  #result{max-height:calc(98dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #result .year{white-space:nowrap}
+  #result dl div{padding:1.9dvh 0}
+  #result dt{width:4.1em;white-space:nowrap}
+  dialog input{font-size:16px}
+  #weights input{min-width:0}
+}
+@media(orientation:landscape) and (max-height:480px){
+  .cta{font-size:min(4.1dvh,2.6vw);height:19%}
+  .box{height:75%}
+  #result{width:74vw;padding:5dvh 4vw}
+  #rank{font-size:12dvh}
+  #result .year,dt{font-size:4dvh}
+  dd{font-size:min(3.65dvh,1.9vw)}
+  #returnHint{font-size:3.2dvh}
+  dl div{padding:1.6dvh 0}
+}

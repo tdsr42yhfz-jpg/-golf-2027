@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff4dd">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>2027 新春ゴルフおみくじ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="180.png">
+<link rel="icon" href="192.png">
+<link rel="preload" href="brush.ttf" as="font" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+<defs>
+<g id="petal"><circle cy="-10" r="8.6"/></g>
+<symbol id="plum" viewBox="-20 -20 40 40">
+<use href="#petal"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/>
+<circle r="5" fill="#fff1cc"/><circle r="3"/>
+</symbol>
+</defs>
+</svg>
+<main id="home">
+<header>
+<div class="year"><svg><use href="#plum"/></svg>2027<svg><use href="#plum"/></svg></div>
+<h1><span>新春</span>ゴルフおみくじ</h1>
+</header>
+<button id="draw" aria-label="おみくじ箱をタップして抽選">
+<span class="box"><img draggable="false" src="box.webp" alt=""></span>
+<span class="cta">
+<svg viewBox="0 0 32 32"><path d="M10 14a7 7 0 1 1 11-3M12 19V9a2 2 0 0 1 4 0v7-2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v4c0 4-3 5-3 8H13c0-3-4-5-8-11-1-2 1-4 3-3l4 3Z"/></svg>
+<span id="prompt">箱をタップして抽選</span>
+</span>
+</button>
+<nav>
+<button id="sound" aria-label="消音"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="wave" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path id="mute" d="M16 9l6 6m0-6-6 6"/></svg></button>
+<button id="admin" aria-label="管理画面"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.4 2.2 1.3 2.5-.6 2 3.5-1.8 1.9v3l1.8 1.9-2 3.5-2.5-.6-2.2 1.3L14 22h-4l-.7-2.4-2.2-1.3-2.5.6-2-3.5 1.8-1.9v-3L2.6 8.6l2-3.5 2.5.6 2.2-1.3Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
+</nav>
+</main>
+<button id="backdrop" hidden aria-label="最初の画面に戻る"></button>
+<section id="result" hidden aria-live="polite">
+<div class="year"><svg><use href="#plum"/></svg>新春ゴルフおみくじ<svg><use href="#plum"/></svg></div>
+<h2 id="rank"></h2>
+<dl id="fortunes"></dl>
+<div id="returnHint">画面の余白をタップして戻る</div>
+</section>
+<div id="confetti"></div>
+<p id="alert" role="alert" hidden></p>
+<dialog id="panel" aria-labelledby="heading">
+<div class="row"><h2 id="heading">管理画面</h2><button id="close" aria-label="閉じる">×</button></div>
+<div id="status"></div>
+<details>
+<summary>抽選履歴　累計 <strong id="count"></strong> 回</summary>
+<p id="summary"></p><div id="history"></div>
+<div class="row"><button id="export">全件をCSVで保存</button><button id="clear">履歴を消去</button></div>
+</details>
+<form id="settings">
+<div class="row"><label for="volume">効果音の音量　<output id="level"></output></label>
+<input id="volume" type="range" min="0" max="100"><button type="button" id="test">試聴</button></div>
+<div class="row"><h3>当選確率（％）</h3><span id="total"></span></div>
+<div id="weights"></div>
+<h3>運勢の文章</h3>
+<div id="tabs"></div><div id="messages"></div>
+<p id="error" role="alert"></p>
+<div class="row"><button type="button" id="reset">初期設定に戻す</button><button id="save">保存して閉じる</button></div>
+</form>
+</dialog>
+</body></html>

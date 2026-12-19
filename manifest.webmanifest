@@ -1,0 +1,15 @@
+{
+  "name":"2027 新春ゴルフおみくじ",
+  "short_name":"ゴルフおみくじ",
+  "lang":"ja",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "orientation":"landscape",
+  "theme_color":"#fff4dd",
+  "background_color":"#fff4dd",
+  "icons":[
+    {"src":"192.png","type":"image/png","sizes":"192x192"},
+    {"src":"512.png","type":"image/png","sizes":"512x512"}
+  ]
+}
