@@ -26,10 +26,11 @@
 <main id="home">
 <header>
 <div class="year"><svg><use href="#plum"/></svg>2027<svg><use href="#plum"/></svg></div>
-<h1><span>新春</span>ゴルフおみくじ</h1>
+<h1 id="title"><span>新春</span>ゴルフおみくじ</h1><div id="shop"></div>
 </header>
 <button id="draw" aria-label="おみくじ箱をタップして抽選">
-<span class="box"><img draggable="false" src="box.webp" alt=""></span>
+<span class="box"><span class="vessel"><img draggable="false" src="box.webp" alt="">
+<span class="mouth"><span class="stick"><b>御神籤</b></span></span></span></span>
 <span class="cta">
 <svg viewBox="0 0 32 32"><path d="M10 14a7 7 0 1 1 11-3M12 19V9a2 2 0 0 1 4 0v7-2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v4c0 4-3 5-3 8H13c0-3-4-5-8-11-1-2 1-4 3-3l4 3Z"/></svg>
 <span id="prompt">箱をタップして抽選</span>
@@ -42,8 +43,10 @@
 </main>
 <button id="backdrop" hidden aria-label="最初の画面に戻る"></button>
 <section id="result" hidden aria-live="polite">
-<div class="year"><svg><use href="#plum"/></svg>新春ゴルフおみくじ<svg><use href="#plum"/></svg></div>
+<div class="year"><svg><use href="#plum"/></svg><span id="resultTitle">新春ゴルフおみくじ</span><svg><use href="#plum"/></svg></div>
+<div id="resultStore"></div><div id="trialMark" hidden>テスト抽選・引換不可</div>
 <h2 id="rank"></h2>
+<div id="prize" hidden></div>
 <dl id="fortunes"></dl>
 <div id="returnHint">画面の余白をタップして戻る</div>
 </section>
@@ -64,27 +67,54 @@
 </div>
 </dialog>
 <dialog id="panel" aria-labelledby="heading">
-<div class="row"><h2 id="heading">管理画面</h2><button id="close" aria-label="閉じる">×</button></div>
-<div id="status"></div>
-<div class="row pinControls">
-<button id="pinToggle" type="button" role="switch" aria-checked="true">PINコード認証 <span></span></button>
-<button id="pinChange" type="button">PINコードを変更</button>
+<div class="adminHead"><h2 id="heading">管理画面</h2><div id="status"></div><button id="close" aria-label="閉じる">×</button></div>
+<div id="sections" role="group" aria-label="設定項目">
+<button>景品在庫</button><button>当選確率</button><button>運勢文章</button><button>イベント</button><button>基本設定</button><button>履歴集計</button>
 </div>
-<div id="pinNotice" role="status"></div>
-<details>
-<summary>抽選履歴　累計 <strong id="count"></strong> 回</summary>
-<p id="summary"></p><div id="history"></div>
-<div class="row"><button id="export">全件をCSVで保存</button><button id="clear">履歴を消去</button></div>
-</details>
-<form id="settings">
-<div class="row"><label for="volume">効果音の音量　<output id="level"></output></label>
-<input id="volume" type="range" min="0" max="100"><button type="button" id="test">試聴</button></div>
-<div class="row"><h3>当選確率（％）</h3><span id="total"></span></div>
+<div id="workspace">
+<section>
+<div class="row"><h3>レンジボール抽選</h3><label class="switch"><input id="balls" aria-label="レンジボール抽選" type="checkbox"><span></span></label></div>
+<p id="stockNote"></p>
+<div id="stockGrid"></div>
+<div class="actions"><button id="refill">一括補充</button><button id="zeroWins">当選済みを一括リセット</button></div>
+<p>景品数は1人に渡す球数です。残り在庫は当選できる人数です。補充すると残りを初期在庫に戻します。</p>
+</section>
+<section hidden>
+<div class="row"><h3>当選確率</h3><strong id="total"></strong></div>
+<div class="actions" id="presets"><button>甘め</button><button>標準</button><button>厳しめ</button><button id="reset">初期値に戻す</button></div>
 <div id="weights"></div>
-<h3>運勢の文章</h3>
-<div id="tabs"></div><div id="messages"></div>
-<p id="error" role="alert"></p>
-<div class="row"><button type="button" id="reset">初期設定に戻す</button><button id="save">保存して閉じる</button></div>
-</form>
+<p id="fallback" hidden>在庫のある運勢がすべて0％のため、残った運勢に均等配分します。</p>
+<p>1か所を変えると他の確率が比例して変わります。実効値は在庫切れを除いた抽選時の確率です。</p>
+</section>
+<section hidden>
+<div id="tabs"></div>
+<div class="actions" id="patternBar"><select id="pattern" aria-label="文章パターン"></select><button id="add">＋ 追加</button><button id="remove">削除</button></div>
+<div id="messages"></div>
+<p>同じ運勢では直前と違う文章を選びます。各運勢に2件以上残してください。</p>
+</section>
+<section hidden>
+<h3>イベントの表示</h3>
+<label class="name">イベント名<input id="eventName" maxlength="24" placeholder="新春ゴルフおみくじ"></label>
+<label class="name">店舗名<input id="storeName" maxlength="30" placeholder="空欄の場合は非表示"></label>
+<p>初期画面と結果カードに反映されます。</p>
+</section>
+<section hidden>
+<div class="row"><h3>効果音</h3><label class="switch"><input id="sounds" aria-label="効果音" type="checkbox"><span></span></label></div>
+<div class="row"><label for="volume">音量 <output id="level"></output></label><input id="volume" type="range" min="0" max="100"><button id="test">試聴</button></div>
+<div class="row"><h3>抽選演出</h3><label class="switch"><input id="motion" aria-label="抽選演出" type="checkbox"><span></span></label></div>
+<label class="row">初期画面に戻る秒数<input id="seconds" type="number" min="0" max="600" inputmode="numeric"></label>
+<p>0秒は手動のみ。自動で戻す場合は3〜600秒。3秒後から余白のタップでも戻れます。</p>
+<label class="row">外観<select id="theme"><option value="light">ライト</option><option value="dark">ダーク</option><option value="auto">端末に合わせる</option></select></label>
+<div class="row pinControls"><button id="pinToggle" role="switch" aria-checked="true">PINコード認証 <span></span></button><button id="pinChange">PINコードを変更</button></div>
+<div id="pinNotice" role="status"></div>
+</section>
+<section hidden>
+<h3>本番の抽選履歴　累計 <strong id="count"></strong> 回</h3>
+<div id="summary"></div><div id="history"></div>
+<div class="row"><button id="export">全件をCSVで保存</button><button id="clear">履歴を消去</button></div>
+</section>
+</div>
+<div id="error" role="alert"></div>
+<div id="foot"><button id="trial">テスト抽選</button><button id="save">保存して閉じる</button></div>
 </dialog>
 </body></html>

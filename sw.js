@@ -1,5 +1,5 @@
 const prefix = 'golf-2027-' + encodeURIComponent(self.registration.scope) + '-';
-const version = prefix + '6';
+const version = prefix + '7';
 const assets = ['./','index.html','style.css','app.js','scene.webp','box.webp',
   'brush.ttf','manifest.webmanifest','180.png','192.png','512.png','OFL.txt'];
 self.addEventListener('install', e => e.waitUntil(

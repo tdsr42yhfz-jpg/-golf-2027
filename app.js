@@ -1,33 +1,82 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const ranks = ['大吉','中吉','小吉','吉','末吉'];
-const topics = ['ゴルフ運','金運','健康運'];
+const topics = ['総合運','健康運','金運','ゴルフ運','ラッキーカラー','ラッキーアイテム'];
+const presets = [[25,30,25,15,5],[10,20,30,30,10],[5,10,20,35,30]];
 const defaults = {
-  weights: [10,20,30,30,10], volume: 60,
-  messages: [
-    ['狙った先に白球が伸びる年。自己ベスト更新の予感！','人とのご縁が福を呼びます。初打ちは仲間とご一緒に。','快調な一年。朝の散歩で足腰にさらに磨きを。'],
-    ['寄せの感覚が冴えそう。得意な一本を味方につけて。','長く使える道具に良い出会いがありそうです。','軽い素振りで肩をほぐすと、気分も晴れやかに。'],
-    ['練習の成果は短いパットから。焦らず丁寧に。','小さな節約が次のコース代に。楽しみを積み立てて。','一息つく時間も大切に。練習の合間に水分補給を。'],
-    ['いつものリズムが幸運の鍵。深呼吸してティーショットを。','道具のお手入れに福あり。愛用のクラブを磨きましょう。','ゆっくり湯船につかって、明日への英気を養いましょう。'],
-    ['後半にチャンスあり。一打ずつ気持ちを切り替えて。','買い物はひと晩考えて。春に良い出会いがありそうです。','休む勇気も上達の秘訣。今夜は少し早めの就寝を。']
-  ]
+  volume:60, weights:presets[1], messages:initialFortunes(),
+  eventName:'新春ゴルフおみくじ', storeName:'', balls:false, sounds:true, motion:true, seconds:0, theme:'light',
+  stock:[100,50,30,20,10].map((balls,i)=>({balls,initial:presets[1][i],left:presets[1][i],won:0}))
 };
-const key = 'golf2027:' + new URL('.',location.href).pathname;
-const configKey = key+'settings', historyKey = key+'history';
-let config = defaults, records = [], muted = false, busy = false;
+const key='golf2027:'+new URL('.',location.href).pathname;
+const configKey=key+'settings', historyKey=key+'history', stateKey=key+'event-v2';
+const copy=value=>JSON.parse(JSON.stringify(value));
+let config=copy(defaults),records=[],last=[],snapshot=null,muted=false,busy=false;
 function warn(message) {
-  $('alert').textContent = message;
-  $('alert').hidden = !message;
+  $('alert').textContent=message;
+  $('alert').hidden=!message;
 }
+// 在庫・履歴・直前の文章は一度の書き込みでまとめて確定。旧版のPINと保存領域は残す。
 function load() {
-  try {
-    config = JSON.parse(localStorage.getItem(configKey)) || defaults;
-    records = JSON.parse(localStorage.getItem(historyKey)) || [];
-  } catch {
-    warn('端末の保存データを読み込めません。ブラウザの設定をご確認ください。');
+  const raw=localStorage.getItem(stateKey);
+  if (raw!==null) {
+    const state=JSON.parse(raw);
+    config=state.config; records=state.records; last=state.last;
+  } else {
+    const old=JSON.parse(localStorage.getItem(configKey));
+    config=copy(defaults);
+    if (old) {
+      config.volume=old.volume;
+      config.weights=old.weights.slice(0,5);
+      old.messages.slice(0,5).forEach(([golf,money,health],i)=>{
+        config.messages[i][0].splice(1,3,health,money,golf);
+      });
+    }
+    records=(JSON.parse(localStorage.getItem(historyKey))||[]).filter(row=>ranks[row[1]]);
+    last=[];
   }
+  snapshot=raw;
 }
-load();
+function persistState(next,history,previous) {
+  if (localStorage.getItem(stateKey)!==snapshot) throw Error('別画面で更新されました。開き直してください。');
+  const raw=JSON.stringify({config:next,records:history,last:previous});
+  localStorage.setItem(stateKey,raw);
+  snapshot=raw; config=next; records=history; last=previous;
+}
+try { load(); } catch { warn('保存設定を確認してください。データを読み込めません。'); }
+
+// 最大剰余法で整数％に丸め、同率の端数は表示順に配る。
+function split(weights,total,eligible) {
+  const sum=eligible.reduce((n,i)=>n+weights[i],0);
+  const parts=weights.map(()=>0);
+  const rest=eligible.map(i=>{
+    const exact=total*(sum ? weights[i]/sum : 1/eligible.length);
+    parts[i]=Math.floor(exact);
+    return {i,fraction:exact-parts[i]};
+  }).sort((a,b)=>b.fraction-a.fraction);
+  const left=total-parts.reduce((a,b)=>a+b,0);
+  rest.slice(0,left).forEach(({i})=>parts[i]++);
+  return parts;
+}
+function redistribute(weights,i,value) {
+  const result=split(weights,100-value,ranks.map((_,j)=>j).filter(j=>j!==i));
+  result[i]=value;
+  return result;
+}
+function available(c) {
+  return ranks.map((_,i)=>i).filter(i=>!c.balls || c.stock[i].left>0);
+}
+function chances(c) {
+  const ids=available(c);
+  const sum=ids.reduce((n,i)=>n+c.weights[i],0);
+  return ranks.map((_,i)=>ids.includes(i) ? (sum ? c.weights[i]/sum : 1/ids.length) : 0);
+}
+function choose(weights,random=Math.random()) {
+  let point=random*weights.reduce((a,b)=>a+b,0);
+  for (let i=0;i<weights.length;i++) if ((point-=weights[i])<0) return i;
+  for (let i=weights.length-1;i>=0;i--) if (weights[i]>0) return i;
+  return -1;
+}
 let offline = 'オフライン準備中';
 function statusText(message) {
   offline = message;
@@ -43,7 +92,7 @@ if ('serviceWorker' in navigator) {
 } else statusText('オフライン未対応・HTTPSで開いてください');
 
 // 抽選アニメーションと発表の鈴は同じ時間を基準にする。
-const DRAW_MS = 1640;
+const DRAW_MS = 2470;
 let audio, currentMix;
 
 function stopSound() {
@@ -53,7 +102,7 @@ function stopSound() {
 }
 
 // 入力は Web Audio の発振器と、端末で作る短いノイズのみ。
-function shrineSound(ctx, volume, effect) {
+function shrineSound(ctx, volume, effect, animate = true) {
   const mix = ctx.createGain();
   mix.gain.value = volume / 100;
   mix.connect(ctx.destination);
@@ -139,12 +188,16 @@ function shrineSound(ctx, volume, effect) {
     tone(t,f*3.011,.044*v,.43);
     tone(t,f*5.03,.018*v,.23);
   }
-  const preview = effect === 'preview';
+  const preview = effect === 'preview' || !animate;
   if (!preview) {
     [.93,.62,.85,.58,1,.73,.83,.48].forEach((v,i)=>shake(.16*i,v));
     taiko(.24,.72);
     taiko(.87,.51);
     taiko(1.24,.84);
+    // 一本の棒が縁を擦って止まる音。
+    [1.42,1.52,1.62,1.71].forEach(t=>rustle(t,1550,.048,.14));
+    tone(1.92,745,.12,.12);
+    tone(1.935,1290,.063,.075);
   }
   const end = preview ? 0 : DRAW_MS/1000;
   suzu(end,1174.66,1);
@@ -159,7 +212,7 @@ function shrineSound(ctx, volume, effect) {
   return mix;
 }
 
-function play(volume, effect = 'preview') {
+function play(volume, effect = 'preview',animate=true) {
   try {
     stopSound();
     if (!volume) return;
@@ -168,145 +221,341 @@ function play(volume, effect = 'preview') {
       audio = new (window.AudioContext || window.webkitAudioContext)();
     }
     if (audio.state !== 'running') audio.resume().catch(() => {});
-    currentMix = shrineSound(audio,volume,effect);
+    currentMix = shrineSound(audio,volume,effect,animate);
   } catch { /* 音声非対応でも抽選を続ける */ }
 }
 function updateSound() {
-  $('sound').setAttribute('aria-pressed',String(muted || !config.volume));
+  $('sound').setAttribute('aria-pressed',String(muted || !config.volume || !config.sounds));
 }
-updateSound();
-$('sound').onclick = () => {
-  if (!config.volume) return openAdmin();
-  muted = !muted;
+$('sound').onclick=()=>{
+  if (busy) return;
+  if (!config.volume || !config.sounds) return openAdmin();
+  muted=!muted;
   updateSound();
   if (muted) stopSound();
   else play(config.volume);
 };
-function choose(weights, random = Math.random()) {
-  const point = random * 100;
-  let sum = 0;
-  return weights.findIndex(weight => (sum += weight) > point);
+const systemDark=matchMedia('(prefers-color-scheme:dark)');
+function appearance(c) {
+  const dark=c.theme==='dark'||(c.theme==='auto'&&systemDark.matches);
+  document.documentElement.classList.toggle('dark',dark);
+  $('title').replaceChildren();
+  const accent=document.createElement('span');
+  const title=Array.from(c.eventName);
+  accent.textContent=title.slice(0,2).join('');
+  $('title').append(accent,title.slice(2).join(''));
+  $('title').style.setProperty('--title-scale',Math.min(1,9/c.eventName.length));
+  $('shop').textContent=c.storeName;
+  $('resultTitle').textContent=c.eventName;
+  $('resultStore').textContent=c.storeName;
+  document.title=c.eventName;
+  const sold=!available(c).length;
+  $('draw').disabled=busy||sold;
+  $('draw').setAttribute('aria-label',sold?'抽選終了':'おみくじ箱をタップして抽選');
+  $('home').classList.toggle('sold',sold);
+  $('prompt').textContent=sold?'抽選終了':'箱をタップして抽選';
+  updateSound();
 }
+appearance(config);
+systemDark.addEventListener('change',()=>{ if(!busy) appearance(config); });
+window.addEventListener('storage',e=>{
+  if (e.key===stateKey && !busy && !$('panel').open) { load(); appearance(config); }
+});
+let autoTimer,unlockTimer,confettiTimer,returning=false,canFade=true;
 function scatter() {
-  for(let i=0;i<52;i++) {
-    const piece = document.createElement('i');
-    piece.style.cssText = 'left:'+Math.random()*96+'%;background:'+
+  for(let i=0;i<38;i++) {
+    const piece=document.createElement('i');
+    piece.style.cssText='left:'+Math.random()*96+'%;background:'+
       ['#c99123','#e54a29','#ffda72'][i%3]+';animation-delay:'+Math.random()*1.5+'s';
     $('confetti').append(piece);
   }
-  setTimeout(() => $('confetti').replaceChildren(),4600);
+  confettiTimer=setTimeout(()=>$('confetti').replaceChildren(),4600);
 }
-// 復帰中は背景と初期画面の両方をロックし、連打で次の抽選が始まるのを防ぐ。
-$('backdrop').onclick = async () => {
-  const background = $('backdrop'), card = $('result'), home = $('home');
-  if (background.hidden || background.disabled) return;
-  background.disabled = true;
-  const fade = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (fade) {
-    await Promise.all([card, $('confetti')].map(element =>
-      element.animate([{opacity:1},{opacity:0}], {duration:320,easing:'ease-in'}).finished
-    ));
-  }
-  card.hidden = true;
-  background.hidden = true;
+async function goHome() {
+  const background=$('backdrop'),card=$('result'),home=$('home');
+  if (returning || card.hidden) return;
+  returning=true;
+  clearTimeout(unlockTimer); clearTimeout(autoTimer); clearTimeout(confettiTimer);
+  background.disabled=true;
+  if (canFade) await Promise.all([card,$('confetti')].map(element=>
+    element.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in'}).finished));
+  card.hidden=background.hidden=true;
   $('confetti').replaceChildren();
   home.classList.remove('busy');
-  $('prompt').textContent = '箱をタップして抽選';
-  home.inert = true;
-  home.hidden = false;
-  if (fade) await home.animate([{opacity:0},{opacity:1}], {duration:420,easing:'ease-out'}).finished;
-  home.inert = false;
-  busy = false;
-  $('draw').disabled = false;
-};
-function reveal(index) {
-  $('rank').textContent = ranks[index];
+  try { load(); } catch { warn('端末の保存設定を確認してください。'); }
+  appearance(config);
+  home.inert=true;
+  home.hidden=false;
+  if (canFade) await home.animate([{opacity:0},{opacity:1}],{duration:420,easing:'ease-out'}).finished;
+  home.inert=false;
+  busy=returning=false;
+  appearance(config);
+}
+$('backdrop').onclick=()=>{if (!$('backdrop').hidden) goHome();};
+function reveal(c,index,pattern,trial) {
+  $('rank').textContent=ranks[index];
+  $('trialMark').hidden=!trial;
+  $('prize').hidden=!c.balls;
+  $('prize').textContent=c.balls?'レンジボール　'+c.stock[index].balls+'球':'';
   $('fortunes').replaceChildren();
-  topics.forEach((topic,i) => {
-    const row = document.createElement('div');
-    row.innerHTML = '<dt>'+topic+'</dt><dd></dd>';
-    row.lastChild.textContent = config.messages[index][i];
+  topics.forEach((topic,i)=>{
+    const row=document.createElement('div');
+    row.innerHTML='<dt>'+topic+'</dt><dd></dd>';
+    row.lastChild.textContent=pattern[i];
     $('fortunes').append(row);
   });
-  $('home').hidden = true;
-  $('result').hidden = false;
-  scatter();
-  // 最初の3秒は余白にボタンを置かない。カード内の操作では閉じない。
-  setTimeout(() => {
-    $('backdrop').disabled = false;
-    $('backdrop').hidden = false;
-  }, 3000);
+  $('home').hidden=true;
+  $('result').hidden=false;
+  $('result').scrollTop=0;
+  $('result').classList.toggle('instant',!canFade);
+  if (canFade) scatter();
+  $('returnHint').textContent='画面の余白をタップして戻る'+(c.seconds?'　／　'+c.seconds+'秒で自動復帰':'');
+  unlockTimer=setTimeout(()=>{
+    $('backdrop').disabled=false;
+    $('backdrop').hidden=false;
+  },3000);
+  if (c.seconds) autoTimer=setTimeout(goHome,c.seconds*1000);
 }
-$('draw').onclick = () => {
+let testLast=[];
+function draw(testConfig=null) {
   if (busy || $('panel').open || $('pinDialog').open) return;
-  busy = true;
-  $('draw').disabled = true;
-  $('home').classList.add('busy');
-  $('prompt').textContent = '抽選中…';
-  const index = choose(config.weights);
-  play(muted ? 0 : config.volume, ranks[index]);
-  records.push([Date.now(),index]);
+  busy=true;
+  const trial=!!testConfig;
   try {
-    localStorage.setItem(historyKey,JSON.stringify(records));
+    if (!trial) load();
+    const c=testConfig || config;
+    const index=choose(chances(c));
+    if (index<0) { busy=false; appearance(config); return; }
+    const pool=c.messages[index], previous=trial?testLast:last;
+    const choices=pool.filter(row=>JSON.stringify(row)!==previous[index]);
+    const pattern=choices[Math.floor(Math.random()*choices.length)] || pool[0];
+    const nextLast=previous.slice();
+    nextLast[index]=JSON.stringify(pattern);
+    if (trial) testLast=nextLast;
+    else {
+      const next=copy(c);
+      const prize=next.stock[index];
+      if (c.balls) { prize.left--; prize.won++; }
+      persistState(next,records.concat([[Date.now(),index,c.balls?prize.balls:0,pool.indexOf(pattern)+1]]),nextLast);
+    }
     warn('');
-  } catch { warn('履歴を保存できません。管理画面でCSVを保存し、端末の空き容量をご確認ください。'); }
-  setTimeout(() => reveal(index),DRAW_MS);
-};
-
-// 管理画面では保存前の設定をフォーム内だけで編集する。
-const fields = [], inputs = [], tabs = [];
-function selectRank(index) {
-  tabs.forEach((tab,i)=>{
-    tab.setAttribute('aria-pressed',String(index===i));
-    fields[i].hidden = index!==i;
-  });
+    appearance(c);
+    canFade=c.motion && !matchMedia('(prefers-reduced-motion:reduce)').matches;
+    play(c.sounds && !muted ? c.volume : 0,ranks[index],canFade);
+    if (canFade) {
+      $('home').classList.add('busy');
+      $('prompt').textContent=trial?'テスト抽選中…':'抽選中…';
+      setTimeout(()=>reveal(c,index,pattern,trial),DRAW_MS);
+    } else reveal(c,index,pattern,trial);
+  } catch (e) {
+    busy=false;
+    appearance(config);
+    warn('抽選を中止しました。保存容量や他のタブを確認してください。');
+  }
 }
+$('draw').onclick=()=>draw();
+// PIN確認後のみ下書きを操作する。テストから戻った時も再認証する。
+let draft,editorRank=0,editorIndex=0,resumeDraft=null,sectionIndex=0;
+const pages=Array.from($('workspace').children);
+const sections=Array.from($('sections').children);
+const fields=['balls','sounds','motion','volume','seconds','theme','eventName','storeName'];
+const stockKeys=['balls','initial','left','won'];
+const stockLabels=['景品数（球）','初期在庫','残り在庫','当選済み'];
+function intValue(value,max=99999,min=0) {
+  return Math.min(max,Math.max(min,Math.round(Number(value)||0)));
+}
+function button(text,action) {
+  const b=document.createElement('button');
+  b.textContent=text;
+  b.onclick=action;
+  return b;
+}
+function selectSection(i) {
+  sectionIndex=i;
+  sections.forEach((b,j)=>{
+    b.setAttribute('aria-pressed',String(i===j));
+    pages[j].hidden=i!==j;
+  });
+  $('workspace').scrollTop=0;
+  $('error').textContent='';
+  refreshNumbers();
+}
+sections.forEach((b,i)=>b.onclick=()=>selectSection(i));
+function numeric(label,max=99999,min=0) {
+  const input=document.createElement('input');
+  Object.assign(input,{type:'number',inputMode:'numeric',min,max});
+  input.setAttribute('aria-label',label);
+  return input;
+}
+const weights=[],counters=[];
 ranks.forEach((rank,i)=>{
-  const label = document.createElement('label');
-  label.innerHTML = rank+'<input type="number" min="0" max="100" step="1" required inputmode="numeric">';
-  inputs.push(label.lastChild);
-  $('weights').append(label);
-  const tab = document.createElement('button');
-  tab.type = 'button';
-  tab.textContent = rank;
-  tab.onclick = () => selectRank(i);
-  tabs.push(tab);
-  $('tabs').append(tab);
-  const group = document.createElement('div');
-  group.innerHTML = topics.map(topic=>'<label><span>'+topic+'</span><input maxlength="36"></label>').join('');
-  fields.push(group);
-  $('messages').append(group);
+  const row=document.createElement('div');
+  row.innerHTML='<b>'+rank+'</b><input type="range" min="0" max="100" aria-label="'+rank+'のスライダー">';
+  const slider=row.lastChild, number=numeric(rank+'の確率',100), actual=document.createElement('small');
+  row.append(number,'％',actual);
+  $('weights').append(row);
+  weights.push({slider,number,actual});
+  // 同じつまみを動かす間は元の比率を保持し、丸め誤差の累積を防ぐ。
+  let base;
+  for (const control of [slider,number]) {
+    control.oninput=()=>{
+      base ||= draft.weights.slice();
+      const value=intValue(control.value,100);
+      draft.weights=redistribute(base,i,value);
+      refreshNumbers(control.value===''?control:null);
+    };
+    control.onchange=control.onblur=()=>{ base=null; refreshNumbers(); };
+  }
+  const group=document.createElement('div');
+  group.className='stockRow';
+  group.innerHTML='<b>'+rank+'</b>';
+  counters.push(stockKeys.map((key,j)=>{
+    const cell=document.createElement('div');
+    const label=rank+stockLabels[j];
+    const min=j===0?1:0;
+    const input=numeric(label,99999,min);
+    const adjust=step=>{
+      draft.stock[i][key]=intValue(draft.stock[i][key]+step,99999,min);
+      refreshNumbers();
+    };
+    const minus=button('−',()=>adjust(-1)),plus=button('＋',()=>adjust(1));
+    minus.setAttribute('aria-label',label+'を減らす');
+    plus.setAttribute('aria-label',label+'を増やす');
+    input.oninput=()=>{
+      draft.stock[i][key]=intValue(input.value,99999,min);
+      refreshNumbers(input.value===''?input:null);
+    };
+    input.onblur=()=>refreshNumbers();
+    cell.innerHTML='<small>'+stockLabels[j]+'</small>';
+    cell.append(minus,input,plus);
+    group.append(cell);
+    return input;
+  }));
+  $('stockGrid').append(group);
 });
-function getWeights() {
-  return inputs.map(input=>input.valueAsNumber);
-}
-function total() {
-  const sum = getWeights().reduce((a,b)=>a+b,0);
-  $('total').textContent = Number.isFinite(sum) ? '合計 '+sum+'％':'すべて入力してください';
-  $('total').classList.toggle('bad',sum!==100);
-  return sum;
-}
-function level() { $('level').textContent = $('volume').value+'％'; }
-$('volume').oninput = level;
-$('weights').oninput = total;
-$('test').onclick = () => play(+$('volume').value);
-function fill(settings) {
-  $('volume').value = settings.volume;
-  settings.weights.forEach((w,i)=>{
-    inputs[i].value = w;
-    fields[i].querySelectorAll('input').forEach((input,j)=>input.value = settings.messages[i][j]);
+function refreshNumbers(skip) {
+  const actual=chances(draft);
+  weights.forEach(({slider,number,actual:label},i)=>{
+    slider.value=draft.weights[i];
+    if (number!==skip) number.value=draft.weights[i];
+    label.textContent=draft.balls && !draft.stock[i].left ? '終了' : '実効 '+ +(actual[i]*100).toFixed(2)+'%';
+    counters[i].forEach((input,j)=>{
+      if (input!==skip) input.value=draft.stock[i][stockKeys[j]];
+    });
+    counters[i][0].closest('.stockRow').classList.toggle('empty',!draft.stock[i].left);
   });
-  level();
-  total();
-  selectRank(0);
-  $('error').textContent = '';
+  $('total').textContent='合計 '+draft.weights.reduce((a,b)=>a+b)+'％';
+  const active=available(draft);
+  $('stockNote').textContent=!draft.balls?'オフの間は運勢のみ表示し、在庫を消費しません。':
+    !active.length?'全景品の抽選終了。補充するまで本番抽選はできません。':
+    '残り '+draft.stock.reduce((n,s)=>n+s.left,0)+'人分　／　当選済み '+draft.stock.reduce((n,s)=>n+s.won,0)+'人分';
+  $('fallback').hidden=!active.length || active.some(i=>draft.weights[i]>0);
+  $('trial').disabled=!active.length;
+  $('level').textContent=draft.volume+'％';
+}
+Array.from($('presets').children).forEach((b,i)=>b.onclick=()=>{
+  draft.weights=(presets[i]||defaults.weights).slice();
+  refreshNumbers();
+});
+$('refill').onclick=()=>{
+  if (confirm('全運勢の残り在庫を初期在庫と同じ人数に戻しますか？')) {
+    draft.stock.forEach(s=>s.left=s.initial); refreshNumbers();
+  }
+};
+$('zeroWins').onclick=()=>{
+  if (confirm('当選済み人数をすべて0にしますか？ 残り在庫と履歴は維持されます。')) {
+    draft.stock.forEach(s=>s.won=0); refreshNumbers();
+  }
+};
+const editors=topics.map((topic,i)=>{
+  const label=document.createElement('label');
+  label.innerHTML='<span>'+topic+'</span><input maxlength="'+(i<4?36:16)+'">';
+  const field=label.lastChild;
+  field.oninput=()=>{
+    draft.messages[editorRank][editorIndex][i]=field.value;
+    if (i===0) $('pattern').selectedOptions[0].textContent=optionLabel(field.value,editorIndex);
+  };
+  $('messages').append(label);
+  return field;
+});
+function optionLabel(title,i) {return (i+1)+' / '+draft.messages[editorRank].length+'　'+title;}
+function edit(rank,index) {
+  editorRank=rank; editorIndex=index;
+  Array.from($('tabs').children).forEach((tab,i)=>tab.setAttribute('aria-pressed',String(rank===i)));
+  const set=draft.messages[rank];
+  $('pattern').replaceChildren(...set.map(([title],i)=>new Option(optionLabel(title,i),i)));
+  $('pattern').selectedIndex=index;
+  editors.forEach((field,i)=>field.value=set[index][i]);
+  $('remove').disabled=set.length<=2;
+}
+ranks.forEach((rank,i)=>$('tabs').append(button(rank,()=>edit(i,0))));
+$('pattern').onchange=()=>edit(editorRank,$('pattern').selectedIndex);
+$('add').onclick=()=>{
+  const rows=draft.messages[editorRank];
+  rows.push(topics.map(()=>''));
+  edit(editorRank,rows.length-1);
+  editors[0].focus();
+};
+$('remove').onclick=()=>{
+  const rows=draft.messages[editorRank];
+  if (rows.length>2 && confirm(ranks[editorRank]+'の'+(editorIndex+1)+'番を削除しますか？')) {
+    rows.splice(editorIndex,1); edit(editorRank,Math.min(editorIndex,rows.length-1));
+  }
+};
+fields.forEach(id=>{
+  const input=$(id);
+  input.oninput=()=>{
+    draft[id]=input.type==='checkbox'?input.checked : ['range','number'].includes(input.type)?+input.value:input.value;
+    refreshNumbers();
+  };
+});
+$('test').onclick=()=>play(draft.volume);
+function fill(c,section=0) {
+  draft=copy(c);
+  fields.forEach(id=>{
+    const el=$(id);
+    if (el.type==='checkbox') el.checked=draft[id]; else el.value=draft[id];
+  });
+  edit(0,0);
+  selectSection(section);
+}
+function validateDraft() {
+  function invalid(section,text) {
+    selectSection(section);
+    $('error').textContent=text;
+    return false;
+  }
+  draft.eventName=draft.eventName.trim();
+  draft.storeName=draft.storeName.trim();
+  if (!draft.eventName) return invalid(3,'イベント名を入力してください。');
+  if (!$('seconds').value || !Number.isInteger(draft.seconds) || (draft.seconds!==0 && (draft.seconds<3||draft.seconds>600))) {
+    return invalid(4,'秒数は0または3〜600の整数で指定してください。');
+  }
+  for (const [i,rows] of draft.messages.entries()) {
+    const seen=new Set();
+    for (const [j,row] of rows.entries()) {
+      rows[j]=row.map(s=>s.trim());
+      const signature=JSON.stringify(rows[j]);
+      if (rows[j].includes('')||seen.has(signature)) {
+        edit(i,j);
+        return invalid(2,ranks[i]+'の'+(j+1)+'番に空欄または重複があります。');
+      }
+      seen.add(signature);
+    }
+  }
+  return true;
 }
 function formatTime(time) {return new Date(time).toLocaleString('ja-JP',{hour12:false});}
 function historyView() {
-  $('count').textContent = records.length.toLocaleString('ja-JP');
-  $('summary').textContent = ranks.map((rank,i)=>rank+' '+records.filter(r=>r[1]===i).length+'回').join('　');
-  $('history').textContent = '直近30件\n'+records.slice(-30).reverse().map(([time,i])=>formatTime(time)+'　'+ranks[i]).join('\n');
-  $('export').disabled = $('clear').disabled = !records.length;
+  $('count').textContent=records.length.toLocaleString('ja-JP');
+  $('summary').replaceChildren(...ranks.map((rank,i)=>{
+    const label=document.createElement('div');
+    label.innerHTML=rank+'<strong>'+records.filter(r=>r[1]===i).length+'回</strong>';
+    return label;
+  }));
+  $('history').textContent='直近30件\n'+records.slice(-30).reverse().map(([time,i,balls])=>
+    formatTime(time)+'　'+ranks[i]+(balls?'　'+balls+'球':'')).join('\n');
+  $('export').disabled=$('clear').disabled=!records.length;
 }
 // 管理者の認証状態は開いているダイアログ内に限る。設定と履歴のキーは変更しない。
 const openAdmin = (() => {
@@ -400,11 +649,16 @@ const openAdmin = (() => {
   function unlock(record, message='') {
     if (busy || panel.open) return;
     session = record;
+    load();
     historyView();
-    fill(config);
+    if (resumeDraft && resumeDraft.snapshot===snapshot) {
+      fill(resumeDraft.value,resumeDraft.section);
+      $('error').textContent='テスト時の設定です。本番に反映するには保存してください。';
+    } else fill(config);
+    resumeDraft=null;
     showState(message);
     $('status').textContent = offline;
-    panel.querySelector('details').open = false;
+
     panel.classList.add('unlocked');
     panel.showModal();
     panel.scrollTop = 0;
@@ -512,24 +766,25 @@ const openAdmin = (() => {
   window.addEventListener('pagehide',lock);
   window.addEventListener('storage',e=>{ if (e.key===pinKey || e.key===null) lock(); });
 
-  $('reset').onclick = () => {
-    if (!canManage()) return;
-    if (confirm('確率・文章・音量を初期値に戻しますか？ 保存するまで変更は反映されません。')) fill(defaults);
+  $('trial').onclick=()=>{
+    if (!canManage() || !validateDraft() || !available(draft).length) return;
+    resumeDraft={value:draft,section:sectionIndex,snapshot};
+    lock();
+    draw(draft);
   };
   $('clear').onclick = () => {
     if (!canManage()) return;
     if (!confirm('この端末の抽選履歴をすべて消去し、累計を0回にします。元には戻せません。')) return;
     try {
-      localStorage.removeItem(historyKey);
-      records = [];
+      persistState(config,[],last);
       historyView();
       warn('');
     } catch { alert('履歴を消去できませんでした。'); }
   };
   $('export').onclick = () => {
     if (!canManage()) return;
-    const rows = records.map(([t,i],n)=>[n+1,formatTime(t),ranks[i]].join(','));
-    const file = new Blob(['\uFEFF回数,抽選日時,結果\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const rows = records.map(([t,i,balls,id],n)=>[n+1,formatTime(t),ranks[i],balls||0,id||''].join(','));
+    const file = new Blob(['\uFEFF回数,抽選日時,結果,景品球数,文章番号\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
     const link = document.createElement('a');
     link.href = URL.createObjectURL(file);
     link.download = 'omikuji-'+Date.now()+'.csv';
@@ -538,33 +793,150 @@ const openAdmin = (() => {
     link.remove();
     setTimeout(()=>URL.revokeObjectURL(link.href),60000);
   };
-  $('settings').onsubmit = event => {
-    event.preventDefault();
-    if (!canManage()) return;
-    if (total()!==100) {
-      $('error').textContent = '当選確率の合計を100％にしてください。';
-      return;
-    }
-    const messages = fields.map(group=>Array.from(group.querySelectorAll('input'),input=>input.value.trim()));
-    const invalid = messages.findIndex(row=>row.includes(''));
-    if (invalid!==-1) {
-      selectRank(invalid);
-      $('error').textContent = ranks[invalid]+'の文章をすべて入力してください。';
-      return;
-    }
-    const next = {volume:+$('volume').value, weights:getWeights(), messages};
+  $('save').onclick=()=>{
+    if (!canManage() || !validateDraft()) return;
     try {
-      localStorage.setItem(configKey,JSON.stringify(next));
+      persistState(copy(draft),records,last);
     } catch {
-      $('error').textContent = '端末に保存できません。空き容量とブラウザ設定をご確認ください。';
+      $('error').textContent='保存できません。他の画面での変更と端末の空き容量を確認してください。';
       return;
     }
     stopSound();
-    config = next;
-    muted = false;
-    updateSound();
+    muted=false;
+    appearance(config);
     lock();
   };
   return () => request();
 })();
-$('admin').onclick = openAdmin;
+$('admin').onclick=openAdmin;
+
+// 各行は総合運とゴルフ運の組。ほかの4項目も初期化時に固定し、編集単位を1枚にする。
+function initialFortunes() {
+  const pairs = [
+`新年の一歩に追い風。大きな夢を口にして。|狙った先へ白球が伸び、自己ベストの予感！
+ずっと描いた目標に手が届く年。|朝一番のティーショットが会心の一打に。
+思い切った挑戦が実を結びます。|越えたかった池の向こうへ堂々のオン。
+心を込めた準備が最高の形で花開きます。|磨いたウェッジがピンそばにぴたり。
+うれしい知らせが仲間から届きそう。|チーム戦で勝利を呼ぶパットが決まる予感。
+初めて訪れる場所に大きな福が待ちます。|初コースで相性ぴったりのホールを発見。
+あなたのひと言が幸運の始まりに。|仲間への声援が自分の好プレーにもつながります。
+得意なことを披露する絶好の機会です。|十八番のクラブでバーディーチャンス到来。
+心が弾む誘いにはぜひ応じて。|久々のラウンドで忘れられない一打が出そう。
+新しい習慣が大きな自信に変わります。|毎朝の素振りが飛距離の壁を越える鍵。
+笑顔の輪が広がり、良縁に恵まれる年。|理想の練習仲間との出会いに期待。
+迷いが晴れ、進むべき道が見えてきます。|難しいラインも一筋に見える日が来ます。
+こつこつ続けたことに光が当たります。|地道な寄せの練習がチップインを招きそう。
+新たな才能が目を覚ます一年です。|苦手だったバンカーが得意技に変わるかも。
+温めてきた計画を動かすなら今です。|憧れの大会で実力を発揮できそう。
+視野を広げると大きな好機が訪れます。|風を読んだ一打がベストポジションへ。
+福を分けるほど豊かな一年になります。|仲間に教えるうちに自分のスイングも開眼。
+肩の力が抜けたときに最高の成果が。|軽く振ったドライバーで今年一番の飛び。
+古い縁から新しい扉が開きます。|昔の相棒のパターが再び大活躍しそう。
+締めくくりに格別の喜びが待っています。|最終ホールの一打で目標スコアに到達！`,
+`願いがひとつずつ形になりそうです。|寄せの感覚が冴えます。得意な一本を味方に。
+小さな工夫が思わぬ成果を生みます。|ティーの高さを見直すと弾道が安定しそう。
+気軽な相談から良いヒントが得られます。|レッスンで長年の疑問が解ける予感。
+一緒に喜べる仲間に恵まれます。|気の合う人と回ればナイスショットが続きそう。
+新しい道具を試す好機が訪れます。|試打でしっくりくる一本が見つかりそう。
+続けた努力が目に見えてくる頃です。|練習記録を見返すとミスの減少に気づけます。
+遠くからうれしい便りが届きそう。|少し遠い練習場で新鮮な発見がありそう。
+順調なときほど基本に福があります。|いつもの構えでフェアウェイをとらえます。
+穏やかなひとときに良い案が浮かびます。|待ち時間に次の一打を描くと好結果に。
+先輩のひと言が背中を押してくれます。|上手な人のテンポをまねると芯に当たりそう。
+一番好きなことに時間を使うと吉。|好きな番手から始めると練習がはかどります。
+気になったことを調べると道が開けます。|コース図の下調べが好スコアにつながります。
+少し早めの行動で余裕が生まれます。|早めに到着してグリーンの速さをつかんで。
+自分らしい選択が良い結果を招きます。|得意な距離を残す作戦がはまりそう。
+心強い味方が現れる一年です。|ダブルスで互いの良さを引き出せます。
+日々の積み重ねに手応えを感じます。|短い振り幅の練習で打点がそろいそう。
+柔らかな発想で行き詰まりが解けます。|転がしのアプローチに新しい発見が。
+新しい景色が気分を明るくします。|打席の階を変えると弾道がよく見えます。
+集中した時間が実りをもたらします。|最後の十球で狙いを絞ると上達の近道に。
+一年の後半に楽しみが増えそうです。|後半の連続パーに向けて余力を残して。`,
+`小さな成功を一つずつ祝うと吉。|短いパットから練習の成果が見えてきます。
+予定に少し余白をつくると福が訪れます。|一球ごとに構え直す余裕が芯を呼びます。
+身近な人の優しさに気づける日です。|同伴者の球筋にコース攻略のヒントが。
+手元を整えると心が軽くなります。|グリップを拭いて滑りを確かめましょう。
+目の前の一歩に幸運が宿ります。|まずは十ヤード先を狙う練習から。
+いつもの景色に新しい発見がありそう。|足元の向きを見直すだけで方向性に変化が。
+気持ちの良い挨拶が一日を変えます。|打席を譲り合えば良いリズムで練習できます。
+気に入ったことを少しずつ続けて。|一日五分のパター練習が後で効きます。
+身軽になると動きやすくなります。|バッグを整理して迷わずクラブを選んで。
+好奇心が小さな喜びを運びます。|普段使わない番手を三球だけ試してみて。
+丁寧に書き留めたメモが役立ちます。|パット数を記録すると課題が見えてきます。
+笑ってやり直せば流れが変わります。|ミスの後は短いクラブで感覚を取り戻して。
+少しの寄り道で気持ちが弾みます。|練習後にグリーンを眺めて次の目標を。
+一番簡単なことから始めると順調です。|平らなライで基本の打ち方を確かめて。
+何げない会話にひらめきがあります。|仲間の練習法を一つ取り入れると吉。
+ひと手間が明日の自分を助けます。|前夜にボールとティーをそろえておきましょう。
+慣れた道にも楽しみが増える年。|いつものホールで違う攻め方を試して。
+つい後回しにしたことを片づける好機。|古いグローブの替え時を確認しましょう。
+静かな朝に小さな福が舞い込みます。|朝の打席でゆっくりハーフスイングを。
+控えめな目標が長続きの秘訣です。|今日は一つのミスを減らすことに集中。`,
+`いつものペースに幸運が宿ります。|深呼吸してからいつものティーショットを。
+当たり前のことを丁寧に行うと吉。|ボールの位置を毎回確かめましょう。
+落ち着いた判断が実を結びます。|迷ったらグリーン中央を目標に。
+良いご縁は身近なところにあります。|練習仲間との距離感クイズで腕試し。
+気持ちを整える時間を大切に。|素振りは一度。決めたら気持ちよく振って。
+日々の楽しみを予定に入れてみて。|次のラウンドを決めると練習に張りが出ます。
+感謝を言葉にすると縁が深まります。|プレー後の挨拶が次のお誘いにつながりそう。
+流れに逆らわない柔軟さが吉。|風に合わせて番手を一つ調整しましょう。
+丁寧な準備で心配事が減ります。|スタート前にロングパットで距離感を確認。
+焦らず手順を守れば道は開けます。|後方から狙いを決めて打席に入りましょう。
+自分の持ち味を大事にする一年に。|持ち球を生かした狙い方で安定を。
+穏やかな笑顔が周りを和ませます。|良い一打には惜しみなく拍手を。
+日常の中の心地よい音に耳を澄ませて。|インパクトの音で芯に当たる感触を覚えて。
+無理のない計画が良い結果を生みます。|長いホールは三打で乗せる作戦が吉。
+足元を固めると自信が生まれます。|靴ひもを結び直して安定した構えに。
+一つずつ確かめる姿勢に福あり。|練習場の距離表示を頼りに飛距離を確認。
+休みと集中の切り替えを上手に。|打つ直前だけ狙いに意識を集めて。
+自分のための時間を確保すると吉。|練習の最後は好きな一打で締めくくって。
+素直に受け取った助言が力になります。|スイング動画を見ながら一つだけ修正を。
+穏やかな一日を大切に過ごして。|スコアと一緒に今日の良い一打も記録して。`,
+`ゆっくり開く花ほど長く楽しめます。|後半に好機あり。一打ずつ気持ちを新たに。
+今は力を蓄える時期。焦らずに。|飛ばすよりも芯に当てる練習から始めて。
+立ち止まると別の道が見えてきます。|林に入ったらまずは安全な場所へ。
+準備に時間をかけるほど後が楽に。|初打ちは短いクラブで体を慣らしましょう。
+小さな見直しが春の実りになります。|アドレスの癖を冬のうちに確認して。
+遠回りに見える道に福があります。|池を避けた刻みが次の一打を助けます。
+気になることは一つずつ解きほぐして。|修正するポイントは一日一つに絞りましょう。
+今日の経験が次の味方になります。|ミスした一打から次回の練習テーマを。
+比べる相手は昨日の自分だけで十分。|仲間の飛距離より自分の方向性を大切に。
+慌てず待てば風向きが変わります。|向かい風では力まず大きめの番手で。
+余裕を残した行動が後で役立ちます。|前半は八分の力でリズムを整えて。
+手放すことで新しい余地が生まれます。|握る力を少し抜いて滑らかな振り出しを。
+今の積み重ねが季節の先で花開きます。|家での素振りが春のラウンドの土台に。
+苦手なことにも小さな入口があります。|バンカー練習は出すことだけを目標に。
+深く考えすぎず一度休憩を。|迷ったときはボールから一歩離れましょう。
+少しずつ変えるほうが長く続きます。|新しい打ち方はまず小さな振り幅で。
+つまずいた場所こそ成長の手がかり。|苦手な距離を測り直すと次の課題が明確に。
+頼れる人に声をかけると道が開けます。|悩みは一人で抱えずコーチに相談を。
+願いに近づく歩幅は人それぞれです。|球数を追わず、一球の手応えを大切に。
+年の終わりに笑えるよう今は種まきを。|目標を手帳に書き、小さな練習から始めて。`
+  ];
+  const tips = `朝の散歩で足腰を軽やかに。|人とのご縁が福を呼びます。|朱色|紅白のティー
+肩をゆっくり回してから練習へ。|長く使える道具に良い出会いが。|若竹色|ボールマーカー
+練習の合間にこまめな水分補給を。|小銭貯金が次のコース代に。|金色|小銭入れ
+湯船でゆっくり一日の疲れをほぐして。|愛用の道具を磨くと金運上昇。|紺色|クラブ用タオル
+今夜は少し早めの就寝を。|大きな買い物は一晩考えると吉。|白|ヘッドカバー
+冷える日は首元を暖かく。|買い物リストで無駄を減らせそう。|山吹色|ネックウォーマー
+遠くの緑を眺めて目を休めましょう。|財布の整理で忘れていた券を発見。|松葉色|チケットケース
+朝食をゆっくり味わう時間を。|早めの予約にお得な縁があります。|空色|手帳
+長く座った後は背伸びを。|今ある品の使い道をもう一度探して。|桜色|鉛筆
+息を長く吐いて気分転換。|予算を決めてからお店へ向かうと吉。|藍色|スコアカード
+手を暖めてからクラブを握って。|消耗品のまとめ買いに好機あり。|茜色|カイロ
+こまめに日陰で休みましょう。|使っていない会費の見直しに福あり。|銀色|水筒
+軽く膝を曲げ伸ばしして準備を。|少額でも積み立てを始める好機。|藤色|靴下
+食事に旬の野菜を添えて。|家計簿をつけると意外な発見が。|橙色|ハンドタオル
+早起きした朝は窓を開けて深呼吸。|友人のお得な情報に耳を傾けて。|水色|キャップ
+疲れを感じた日は練習を短めに。|修理でよみがえる道具がありそう。|墨色|グローブ
+歩くときは目線を少し先へ。|ポイントの有効期限を確認しましょう。|萌黄色|シューズケース
+足首をほぐしてから歩き出しましょう。|練習代を先に取り分けると安心。|葡萄色|コインマーカー
+温かいお茶でひと息ついて。|感謝を込めた贈り物に福が宿ります。|深緑|保温ボトル
+よく笑って心にも休息を。|月末に残った分を楽しみの貯金へ。|桃色|ボールポーチ`.split('\n').map(s=>s.split('|'));
+  return pairs.map((text,r)=>text.split('\n').map((s,i)=>{
+    const [general,golf]=s.split('|');
+    return [general,tips[(i+r*3)%20][0],tips[(i+r*7)%20][1],golf,
+      tips[(i+r*9)%20][2],tips[(i+r*13)%20][3]];
+  }));
+}
