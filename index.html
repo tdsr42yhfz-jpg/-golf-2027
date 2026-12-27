@@ -72,12 +72,16 @@
 <button>景品在庫</button><button>当選確率</button><button>運勢文章</button><button>イベント</button><button>基本設定</button><button>履歴集計</button>
 </div>
 <div id="workspace">
-<section>
-<div class="row"><h3>レンジボール抽選</h3><label class="switch"><input id="balls" aria-label="レンジボール抽選" type="checkbox"><span></span></label></div>
-<p id="stockNote"></p>
-<div id="stockGrid"></div>
+<section id="inventory" aria-label="景品在庫">
+<div class="inventoryHead">
+<h3><label for="prizesEnabled">景品抽選</label></h3>
+<p id="stockNote" role="status"></p>
+<label class="switch"><input id="prizesEnabled" aria-label="景品抽選" type="checkbox" role="switch"><span></span></label>
+</div>
+<div id="stockGrid">
+<div class="stockHead" aria-hidden="true"><span>運勢</span><span>景品名</span><span>初期在庫</span><span>残り在庫</span><span>当選済み</span></div>
+</div>
 <div class="actions"><button id="refill">一括補充</button><button id="zeroWins">当選済みを一括リセット</button></div>
-<p>景品数は1人に渡す球数です。残り在庫は当選できる人数です。補充すると残りを初期在庫に戻します。</p>
 </section>
 <section hidden>
 <div class="row"><h3>当選確率</h3><strong id="total"></strong></div>

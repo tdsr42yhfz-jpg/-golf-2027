@@ -5,22 +5,33 @@ const topics = ['総合運','健康運','金運','ゴルフ運','ラッキーカ
 const presets = [[25,30,25,15,5],[10,20,30,30,10],[5,10,20,35,30]];
 const defaults = {
   volume:60, weights:presets[1], messages:initialFortunes(),
-  eventName:'新春ゴルフおみくじ', storeName:'', balls:false, sounds:true, motion:true, seconds:0, theme:'light',
-  stock:[100,50,30,20,10].map((balls,i)=>({balls,initial:presets[1][i],left:presets[1][i],won:0}))
+  eventName:'新春ゴルフおみくじ', storeName:'', prizesEnabled:false, sounds:true, motion:true, seconds:0, theme:'light',
+  stock:ranks.map((rank,i)=>({name:rank+'賞',initial:presets[1][i],left:presets[1][i],won:0}))
 };
 const key='golf2027:'+new URL('.',location.href).pathname;
-const configKey=key+'settings', historyKey=key+'history', stateKey=key+'event-v2';
+const configKey=key+'settings', historyKey=key+'history', legacyKey=key+'event-v2', stateKey=key+'event-v3';
 const copy=value=>JSON.parse(JSON.stringify(value));
 let config=copy(defaults),records=[],last=[],snapshot=null,muted=false,busy=false;
 function warn(message) {
   $('alert').textContent=message;
   $('alert').hidden=!message;
 }
-// 在庫・履歴・直前の文章は一度の書き込みでまとめて確定。旧版のPINと保存領域は残す。
+// 旧版には景品名がないため、在庫には運勢別の仮称、履歴には当時の数量を残す。
+function migratePrizes(state) {
+  const {balls,stock,...settings}=state.config;
+  state.config={...settings,prizesEnabled:balls,stock:stock.map(({initial,left,won},i)=>
+    ({name:defaults.stock[i].name,initial,left,won}))};
+  for (const row of state.records) row[2]=row[2] ? '旧景品（'+row[2]+'）' : '';
+}
+// 新版の最初の保存までは旧版を読み取り専用で参照する。
+function savedState() {
+  return localStorage.getItem(stateKey) ?? localStorage.getItem(legacyKey);
+}
 function load() {
-  const raw=localStorage.getItem(stateKey);
+  const raw=savedState();
   if (raw!==null) {
     const state=JSON.parse(raw);
+    if ('balls' in state.config) migratePrizes(state);
     config=state.config; records=state.records; last=state.last;
   } else {
     const old=JSON.parse(localStorage.getItem(configKey));
@@ -38,7 +49,7 @@ function load() {
   snapshot=raw;
 }
 function persistState(next,history,previous) {
-  if (localStorage.getItem(stateKey)!==snapshot) throw Error('別画面で更新されました。開き直してください。');
+  if (savedState()!==snapshot) throw Error('別画面で更新されました。開き直してください。');
   const raw=JSON.stringify({config:next,records:history,last:previous});
   localStorage.setItem(stateKey,raw);
   snapshot=raw; config=next; records=history; last=previous;
@@ -64,7 +75,7 @@ function redistribute(weights,i,value) {
   return result;
 }
 function available(c) {
-  return ranks.map((_,i)=>i).filter(i=>!c.balls || c.stock[i].left>0);
+  return ranks.map((_,i)=>i).filter(i=>!c.prizesEnabled || c.stock[i].left>0);
 }
 function chances(c) {
   const ids=available(c);
@@ -259,7 +270,7 @@ function appearance(c) {
 appearance(config);
 systemDark.addEventListener('change',()=>{ if(!busy) appearance(config); });
 window.addEventListener('storage',e=>{
-  if (e.key===stateKey && !busy && !$('panel').open) { load(); appearance(config); }
+  if ((e.key===stateKey || e.key===legacyKey) && !busy && !$('panel').open) { load(); appearance(config); }
 });
 let autoTimer,unlockTimer,confettiTimer,returning=false,canFade=true;
 function scatter() {
@@ -295,8 +306,8 @@ $('backdrop').onclick=()=>{if (!$('backdrop').hidden) goHome();};
 function reveal(c,index,pattern,trial) {
   $('rank').textContent=ranks[index];
   $('trialMark').hidden=!trial;
-  $('prize').hidden=!c.balls;
-  $('prize').textContent=c.balls?'レンジボール　'+c.stock[index].balls+'球':'';
+  $('prize').hidden=!c.prizesEnabled;
+  $('prize').textContent=c.prizesEnabled?c.stock[index].name:'';
   $('fortunes').replaceChildren();
   topics.forEach((topic,i)=>{
     const row=document.createElement('div');
@@ -335,8 +346,8 @@ function draw(testConfig=null) {
     else {
       const next=copy(c);
       const prize=next.stock[index];
-      if (c.balls) { prize.left--; prize.won++; }
-      persistState(next,records.concat([[Date.now(),index,c.balls?prize.balls:0,pool.indexOf(pattern)+1]]),nextLast);
+      if (c.prizesEnabled) { prize.left--; prize.won++; }
+      persistState(next,records.concat([[Date.now(),index,c.prizesEnabled?prize.name:'',pool.indexOf(pattern)+1]]),nextLast);
     }
     warn('');
     appearance(c);
@@ -358,9 +369,9 @@ $('draw').onclick=()=>draw();
 let draft,editorRank=0,editorIndex=0,resumeDraft=null,sectionIndex=0;
 const pages=Array.from($('workspace').children);
 const sections=Array.from($('sections').children);
-const fields=['balls','sounds','motion','volume','seconds','theme','eventName','storeName'];
-const stockKeys=['balls','initial','left','won'];
-const stockLabels=['景品数（球）','初期在庫','残り在庫','当選済み'];
+const fields=['prizesEnabled','sounds','motion','volume','seconds','theme','eventName','storeName'];
+const stockKeys=['initial','left','won'];
+const stockLabels=['初期在庫','残り在庫','当選済み'];
 function intValue(value,max=99999,min=0) {
   return Math.min(max,Math.max(min,Math.round(Number(value)||0)));
 }
@@ -387,7 +398,7 @@ function numeric(label,max=99999,min=0) {
   input.setAttribute('aria-label',label);
   return input;
 }
-const weights=[],counters=[];
+const weights=[],counters=[],prizeNames=[];
 ranks.forEach((rank,i)=>{
   const row=document.createElement('div');
   row.innerHTML='<b>'+rank+'</b><input type="range" min="0" max="100" aria-label="'+rank+'のスライダー">';
@@ -408,28 +419,46 @@ ranks.forEach((rank,i)=>{
   }
   const group=document.createElement('div');
   group.className='stockRow';
+  group.setAttribute('role','group');
+  group.setAttribute('aria-label',rank);
   group.innerHTML='<b>'+rank+'</b>';
+  // 一覧では長い名前を折り返し、タップすると通常のテキスト欄で編集する。
+  const field=document.createElement('label');
+  field.className='prizeName';
+  const name=document.createElement('input');
+  Object.assign(name,{type:'text',placeholder:'景品名を入力',enterKeyHint:'done'});
+  name.setAttribute('aria-label',rank+'の景品名');
+  name.oninput=()=>{
+    draft.stock[i].name=name.value;
+    field.dataset.name=name.value;
+  };
+  name.onblur=()=>{
+    draft.stock[i].name=name.value.trim();
+    field.dataset.name=name.value=draft.stock[i].name;
+  };
+  field.append(name);
+  prizeNames.push(name);
+  group.append(field);
   counters.push(stockKeys.map((key,j)=>{
     const cell=document.createElement('div');
     const label=rank+stockLabels[j];
-    const min=j===0?1:0;
-    const input=numeric(label,99999,min);
+    const input=numeric(label);
     const adjust=step=>{
-      draft.stock[i][key]=intValue(draft.stock[i][key]+step,99999,min);
+      draft.stock[i][key]=intValue(draft.stock[i][key]+step);
       refreshNumbers();
     };
     const minus=button('−',()=>adjust(-1)),plus=button('＋',()=>adjust(1));
     minus.setAttribute('aria-label',label+'を減らす');
     plus.setAttribute('aria-label',label+'を増やす');
     input.oninput=()=>{
-      draft.stock[i][key]=intValue(input.value,99999,min);
+      draft.stock[i][key]=intValue(input.value);
       refreshNumbers(input.value===''?input:null);
     };
     input.onblur=()=>refreshNumbers();
     cell.innerHTML='<small>'+stockLabels[j]+'</small>';
     cell.append(minus,input,plus);
     group.append(cell);
-    return input;
+    return {input,minus,plus};
   }));
   $('stockGrid').append(group);
 });
@@ -438,17 +467,20 @@ function refreshNumbers(skip) {
   weights.forEach(({slider,number,actual:label},i)=>{
     slider.value=draft.weights[i];
     if (number!==skip) number.value=draft.weights[i];
-    label.textContent=draft.balls && !draft.stock[i].left ? '終了' : '実効 '+ +(actual[i]*100).toFixed(2)+'%';
-    counters[i].forEach((input,j)=>{
-      if (input!==skip) input.value=draft.stock[i][stockKeys[j]];
+    label.textContent=draft.prizesEnabled && !draft.stock[i].left ? '終了' : '実効 '+ +(actual[i]*100).toFixed(2)+'%';
+    counters[i].forEach(({input,minus,plus},j)=>{
+      const value=draft.stock[i][stockKeys[j]];
+      if (input!==skip) input.value=value;
+      minus.disabled=value===0;
+      plus.disabled=value===Number(input.max);
     });
-    counters[i][0].closest('.stockRow').classList.toggle('empty',!draft.stock[i].left);
+    prizeNames[i].closest('.stockRow').classList.toggle('empty',!draft.stock[i].left);
   });
   $('total').textContent='合計 '+draft.weights.reduce((a,b)=>a+b)+'％';
   const active=available(draft);
-  $('stockNote').textContent=!draft.balls?'オフの間は運勢のみ表示し、在庫を消費しません。':
-    !active.length?'全景品の抽選終了。補充するまで本番抽選はできません。':
-    '残り '+draft.stock.reduce((n,s)=>n+s.left,0)+'人分　／　当選済み '+draft.stock.reduce((n,s)=>n+s.won,0)+'人分';
+  $('stockNote').textContent=!draft.prizesEnabled?'運勢のみ表示し、在庫を消費しません。':
+    !active.length?'全景品の抽選終了。景品を補充してください。':
+    '残り '+draft.stock.reduce((n,s)=>n+s.left,0)+'　／　当選済み '+draft.stock.reduce((n,s)=>n+s.won,0);
   $('fallback').hidden=!active.length || active.some(i=>draft.weights[i]>0);
   $('trial').disabled=!active.length;
   $('level').textContent=draft.volume+'％';
@@ -458,12 +490,12 @@ Array.from($('presets').children).forEach((b,i)=>b.onclick=()=>{
   refreshNumbers();
 });
 $('refill').onclick=()=>{
-  if (confirm('全運勢の残り在庫を初期在庫と同じ人数に戻しますか？')) {
+  if (confirm('全運勢の残り在庫を初期在庫に戻しますか？')) {
     draft.stock.forEach(s=>s.left=s.initial); refreshNumbers();
   }
 };
 $('zeroWins').onclick=()=>{
-  if (confirm('当選済み人数をすべて0にしますか？ 残り在庫と履歴は維持されます。')) {
+  if (confirm('当選済みの件数をすべて0にしますか？ 残り在庫と履歴は維持されます。')) {
     draft.stock.forEach(s=>s.won=0); refreshNumbers();
   }
 };
@@ -512,6 +544,7 @@ fields.forEach(id=>{
 $('test').onclick=()=>play(draft.volume);
 function fill(c,section=0) {
   draft=copy(c);
+  prizeNames.forEach((field,i)=>field.parentElement.dataset.name=field.value=draft.stock[i].name);
   fields.forEach(id=>{
     const el=$(id);
     if (el.type==='checkbox') el.checked=draft[id]; else el.value=draft[id];
@@ -524,6 +557,14 @@ function validateDraft() {
     selectSection(section);
     $('error').textContent=text;
     return false;
+  }
+  for (const [i,item] of draft.stock.entries()) {
+    item.name=item.name.trim();
+    if (draft.prizesEnabled && item.left && !item.name) {
+      invalid(0,ranks[i]+'の景品名を入力してください。');
+      prizeNames[i].focus();
+      return false;
+    }
   }
   draft.eventName=draft.eventName.trim();
   draft.storeName=draft.storeName.trim();
@@ -546,6 +587,11 @@ function validateDraft() {
   return true;
 }
 function formatTime(time) {return new Date(time).toLocaleString('ja-JP',{hour12:false});}
+function csvPrize(name='') {
+  // 表計算ソフトが景品名を数式として実行しないようにする。
+  const safe=/^[=+@\-＝＋＠－]/.test(name) ? "'"+name : name;
+  return '"'+safe.replace(/"/g,'""')+'"';
+}
 function historyView() {
   $('count').textContent=records.length.toLocaleString('ja-JP');
   $('summary').replaceChildren(...ranks.map((rank,i)=>{
@@ -553,8 +599,8 @@ function historyView() {
     label.innerHTML=rank+'<strong>'+records.filter(r=>r[1]===i).length+'回</strong>';
     return label;
   }));
-  $('history').textContent='直近30件\n'+records.slice(-30).reverse().map(([time,i,balls])=>
-    formatTime(time)+'　'+ranks[i]+(balls?'　'+balls+'球':'')).join('\n');
+  $('history').textContent='直近30件\n'+records.slice(-30).reverse().map(([time,i,name])=>
+    formatTime(time)+'　'+ranks[i]+(name?'　'+name:'')).join('\n');
   $('export').disabled=$('clear').disabled=!records.length;
 }
 // 管理者の認証状態は開いているダイアログ内に限る。設定と履歴のキーは変更しない。
@@ -783,8 +829,8 @@ const openAdmin = (() => {
   };
   $('export').onclick = () => {
     if (!canManage()) return;
-    const rows = records.map(([t,i,balls,id],n)=>[n+1,formatTime(t),ranks[i],balls||0,id||''].join(','));
-    const file = new Blob(['\uFEFF回数,抽選日時,結果,景品球数,文章番号\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
+    const rows = records.map(([t,i,name,id],n)=>[n+1,formatTime(t),ranks[i],csvPrize(name),id||''].join(','));
+    const file = new Blob(['\uFEFF回数,抽選日時,結果,景品名,文章番号\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
     const link = document.createElement('a');
     link.href = URL.createObjectURL(file);
     link.download = 'omikuji-'+Date.now()+'.csv';

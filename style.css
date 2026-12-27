@@ -244,15 +244,7 @@ nav{right:max(3%,env(safe-area-inset-right))}
 .switch input:checked+span:after{content:"オン"}
 .switch input:focus-visible+span{outline:3px solid var(--gold)}
 .actions{margin:12px 0;flex-wrap:wrap}
-#panel .stockRow{display:grid;grid-template-columns:3em repeat(4,minmax(0,1fr));gap:10px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
 .stockRow>b,#weights b,#total{color:var(--red)}
-.stockRow.empty>b:after{content:"終了";display:block;font-size:12px;color:var(--muted)}
-.stockRow>div{display:grid;grid-template-columns:1fr 1.9fr 1fr;align-items:center;text-align:center}
-#panel .stockRow small{grid-column:1/-1;margin:0 0 3px;font-size:13px}
-#panel .stockRow :is(button,input){padding:0 1px;min-height:38px;text-align:center;appearance:textfield;border-radius:0}
-#panel .stockRow button{font-size:20px;color:var(--red)}
-#panel .stockRow button:first-of-type{border-radius:7px 0 0 7px;border-right:0}
-#panel .stockRow button:last-child{border-radius:0 7px 7px 0;border-left:0}
 #panel input::-webkit-inner-spin-button{appearance:none}
 #panel input[type=range]{padding:0;min-height:40px;accent-color:#b22217;width:100%}
 #weights>div{display:grid;align-items:center;grid-template-columns:3em 1fr 4em 1em 7.5em;gap:9px;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -272,8 +264,6 @@ nav{right:max(3%,env(safe-area-inset-right))}
 @media(max-width:720px){
   #panel[open].unlocked{width:96vw;padding:10px;gap:8px;height:94dvh}
   #panel #sections{grid-template-columns:repeat(3,1fr)}
-  #panel .stockRow{grid-template-columns:2.3em repeat(2,minmax(0,1fr));gap:5px}
-  .stockRow>b{grid-row:1/3}
   #panel #weights>div{grid-template-columns:2.4em 1fr 3.7em 1em;gap:5px;padding:4px 0}
   #weights small{grid-column:2/-1;margin:0!important}
   #panel button{padding:5px;font-size:14px}
@@ -316,4 +306,86 @@ nav{right:max(3%,env(safe-area-inset-right))}
 }
 @media(orientation:landscape) and (max-height:500px){
   #panel[open].unlocked{width:min(94vw,calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)));height:calc(96dvh - env(safe-area-inset-bottom))}
+}
+
+/* 景品在庫。見出しと入力欄で列幅を共有する。 */
+#inventory{
+  --step-bg:#f5f2ed;--field-line:#dcd5cb;--separator:#ece6dd;
+  --columns:38px minmax(0,1fr) repeat(3,clamp(146px,18vw,170px));
+  --gutter:clamp(6px,1vw,12px);
+  --row-space:clamp(4px,calc(5dvh - 29px),13px);
+  font-variant-numeric:tabular-nums
+}
+.dark #inventory{--step-bg:#55433d;--field-line:#806b61;--separator:#664f43}
+.inventoryHead{display:flex;align-items:center;gap:16px;min-height:44px;margin:0 0 var(--row-space)}
+.inventoryHead h3{margin:0;font-size:18px}
+#inventory #stockNote{margin:0}
+#inventory .switch{margin-left:auto;flex:none}
+#inventory .switch input{height:44px;top:-3px}
+#stockGrid{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding-inline:var(--gutter)}
+.stockHead,.stockRow{display:grid;grid-template-columns:var(--columns);gap:var(--gutter);align-items:center;text-align:center}
+.stockHead{font-size:14px;font-weight:600;color:var(--muted);padding-block:7px}
+.stockHead span:nth-child(2){text-align:left;padding-left:10px}
+.stockRow{min-height:calc(45px + 2 * var(--row-space));padding-block:min(4px,var(--row-space));border-top:1px solid var(--separator)}
+.stockRow>b{font-weight:600;white-space:nowrap}
+.stockRow.empty>b:after{content:"終了";display:block;font-size:12px;color:var(--muted)}
+#inventory .prizeName{
+  position:relative;display:flex;align-items:center;text-align:left;min-width:0;min-height:44px;
+  font-size:16px;line-height:20px;background:var(--surface);border:1px solid var(--field-line);
+  border-radius:9px;padding:1px 8px;overflow-wrap:anywhere;white-space:pre-wrap
+}
+.prizeName:before{content:attr(data-name);min-width:0;text-wrap:balance}
+.prizeName:focus-within:before{visibility:hidden}
+#inventory .prizeName input{
+  position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:8px;font-size:16px;
+  padding:0 8px;user-select:text;-webkit-user-select:text
+}
+#inventory .prizeName input:not(:focus):not(:placeholder-shown){opacity:0}
+#inventory .prizeName input::placeholder{color:var(--muted)}
+.stockRow>div{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;background:var(--step-bg);border-radius:9px}
+#inventory .stockRow small{display:none}
+#inventory .stockRow :is(button,input){padding:0;border:0;min-height:44px;text-align:center;color:inherit;background:transparent}
+#inventory .stockRow button{font-size:23px;line-height:1;color:var(--red);width:44px}
+#inventory .stockRow button:disabled{opacity:.34}
+#inventory .stockRow button:enabled:active{background:var(--separator)}
+#inventory .stockRow input{font-size:16px;font-weight:500;width:100%;border-radius:0;appearance:textfield}
+#inventory .stockRow input:focus{outline:2px solid var(--red);outline-offset:-2px;background:var(--surface)}
+#inventory .empty>div:nth-of-type(2) input{color:var(--red);font-weight:700}
+#inventory .actions{margin:calc(4px + var(--row-space)) 0 0;gap:10px}
+#inventory .actions button{min-height:44px;font-size:15px;font-weight:500;padding:6px 14px;border-radius:10px;border-color:var(--field-line)}
+#inventory #refill{color:var(--red)}
+#prize,#history{overflow-wrap:anywhere}
+#prize{max-width:100%;white-space:pre-wrap}
+@media(min-width:721px) and (max-width:850px) and (orientation:portrait){
+  #panel[open].unlocked:has(#inventory:not([hidden])){width:96vw;padding-inline:14px}
+  #inventory{--gutter:6px}
+}
+@media(min-width:721px) and (max-height:700px){
+  #panel[open].unlocked:has(#inventory:not([hidden])){height:96dvh;gap:6px;padding-block:8px}
+  #workspace:has(#inventory:not([hidden])){padding-block:4px}
+  #inventory{--row-space:clamp(2px,calc(5dvh - 28px),7px)}
+  .stockHead{padding-block:4px}
+}
+@media(max-width:720px){
+  #inventory{--row-space:10px}
+  .inventoryHead{flex-wrap:wrap;gap:6px}
+  #inventory #stockNote{order:1;flex:1 0 100%;font-size:13px}
+  .stockHead{display:none}
+  .stockRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding-block:var(--row-space)}
+  .stockHead+.stockRow{border-top:none}
+  .stockRow>b{grid-area:1/1;text-align:left;font-size:16px}
+  #inventory .prizeName{grid-area:1/1/2/3;margin-left:46px;width:calc(100% - 46px)}
+  #inventory .stockRow small{display:block;grid-column:1/-1;color:var(--muted);font-size:13px;font-weight:500;margin:0 0 3px}
+  .stockRow>div{background:none;position:relative;isolation:isolate}
+  .stockRow>div:before{content:"";position:absolute;inset:auto 0 0;height:44px;background:var(--step-bg);border-radius:9px;z-index:-1}
+  .stockRow>div:last-child{grid-column:1/-1;grid-template-columns:1fr 44px calc(50% - 92px) 44px}
+  #inventory .stockRow>div:last-child small{grid-column:auto;margin:0 8px 0 0}
+  .stockRow>div:last-child:before{left:calc(50% + 4px)}
+  #inventory .actions{gap:6px}
+  #inventory .actions button{padding-inline:8px;font-size:14px}
+}
+@media(max-width:365px){
+  .stockRow>div,.stockRow>div:last-child{grid-column:1/-1;grid-template-columns:1fr 44px 60px 44px}
+  #inventory .stockRow small{grid-column:auto;margin:0;text-align:left}
+  .stockRow>div:before,.stockRow>div:last-child:before{left:auto;width:148px}
 }
