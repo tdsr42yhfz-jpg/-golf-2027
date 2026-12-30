@@ -1,12 +1,13 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const ranks = ['大吉','中吉','小吉','吉','末吉'];
+const ranks = ['大吉','中吉','小吉','吉'];
 const topics = ['総合運','健康運','金運','ゴルフ運','ラッキーカラー','ラッキーアイテム'];
-const presets = [[25,30,25,15,5],[10,20,30,30,10],[5,10,20,35,30]];
+const initialStock = [10,20,30,30];
+const presets = [[25,30,25,15],initialStock,[5,10,20,35]].map(normalizeWeights);
 const defaults = {
   volume:60, weights:presets[1], messages:initialFortunes(),
   eventName:'新春ゴルフおみくじ', storeName:'', prizesEnabled:false, sounds:true, motion:true, seconds:0, theme:'light',
-  stock:ranks.map((rank,i)=>({name:rank+'賞',initial:presets[1][i],left:presets[1][i],won:0}))
+  stock:ranks.map((rank,i)=>({name:rank+'賞',initial:initialStock[i],left:initialStock[i],won:0}))
 };
 const key='golf2027:'+new URL('.',location.href).pathname;
 const configKey=key+'settings', historyKey=key+'history', legacyKey=key+'event-v2', stateKey=key+'event-v3';
@@ -19,7 +20,7 @@ function warn(message) {
 // 旧版には景品名がないため、在庫には運勢別の仮称、履歴には当時の数量を残す。
 function migratePrizes(state) {
   const {balls,stock,...settings}=state.config;
-  state.config={...settings,prizesEnabled:balls,stock:stock.map(({initial,left,won},i)=>
+  state.config={...settings,prizesEnabled:balls,stock:stock.slice(0,ranks.length).map(({initial,left,won},i)=>
     ({name:defaults.stock[i].name,initial,left,won}))};
   for (const row of state.records) row[2]=row[2] ? '旧景品（'+row[2]+'）' : '';
 }
@@ -29,24 +30,35 @@ function savedState() {
 }
 function load() {
   const raw=savedState();
+  let migrate=false;
   if (raw!==null) {
     const state=JSON.parse(raw);
     if ('balls' in state.config) migratePrizes(state);
-    config=state.config; records=state.records; last=state.last;
+    config=state.config; records=state.records; last=state.last || [];
+    if ([config.weights,config.messages,config.stock,last].some(list=>list.length>ranks.length)) {
+      config.weights=normalizeWeights(config.weights);
+      config.messages=config.messages.slice(0,ranks.length);
+      config.stock=config.stock.slice(0,ranks.length);
+      last=last.slice(0,ranks.length);
+      migrate=true;
+    }
   } else {
     const old=JSON.parse(localStorage.getItem(configKey));
     config=copy(defaults);
     if (old) {
       config.volume=old.volume;
-      config.weights=old.weights.slice(0,5);
-      old.messages.slice(0,5).forEach(([golf,money,health],i)=>{
+      config.weights=normalizeWeights(old.weights);
+      old.messages.slice(0,ranks.length).forEach(([golf,money,health],i)=>{
         config.messages[i][0].splice(1,3,health,money,golf);
       });
     }
-    records=(JSON.parse(localStorage.getItem(historyKey))||[]).filter(row=>ranks[row[1]]);
+    records=JSON.parse(localStorage.getItem(historyKey))||[];
+    migrate=!!old || records.length>0;
     last=[];
   }
   snapshot=raw;
+  // 旧履歴の運勢番号は書き換えず、設定と直前の文章だけを一度移行する。
+  if (migrate) persistState(config,records,last);
 }
 function persistState(next,history,previous) {
   if (savedState()!==snapshot) throw Error('別画面で更新されました。開き直してください。');
@@ -61,13 +73,16 @@ function split(weights,total,eligible) {
   const sum=eligible.reduce((n,i)=>n+weights[i],0);
   const parts=weights.map(()=>0);
   const rest=eligible.map(i=>{
-    const exact=total*(sum ? weights[i]/sum : 1/eligible.length);
+    const exact=sum ? total*weights[i]/sum : total/eligible.length;
     parts[i]=Math.floor(exact);
     return {i,fraction:exact-parts[i]};
   }).sort((a,b)=>b.fraction-a.fraction);
   const left=total-parts.reduce((a,b)=>a+b,0);
   rest.slice(0,left).forEach(({i})=>parts[i]++);
   return parts;
+}
+function normalizeWeights(weights) {
+  return split(weights.slice(0,ranks.length),100,ranks.map((_,i)=>i));
 }
 function redistribute(weights,i,value) {
   const result=split(weights,100-value,ranks.map((_,j)=>j).filter(j=>j!==i));
@@ -94,7 +109,7 @@ function statusText(message) {
   $('status').textContent = offline;
 }
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').then(reg => {
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(reg => {
     reg.installing?.addEventListener('statechange', e => {
       if (e.target.state === 'redundant' && !reg.active) statusText('オフライン準備失敗・通信を確認して再読み込みしてください');
     });
@@ -592,6 +607,7 @@ function csvPrize(name='') {
   const safe=/^[=+@\-＝＋＠－]/.test(name) ? "'"+name : name;
   return '"'+safe.replace(/"/g,'""')+'"';
 }
+function historyRank(i) {return ranks[i] ?? '旧運勢';}
 function historyView() {
   $('count').textContent=records.length.toLocaleString('ja-JP');
   $('summary').replaceChildren(...ranks.map((rank,i)=>{
@@ -599,8 +615,9 @@ function historyView() {
     label.innerHTML=rank+'<strong>'+records.filter(r=>r[1]===i).length+'回</strong>';
     return label;
   }));
-  $('history').textContent='直近30件\n'+records.slice(-30).reverse().map(([time,i,name])=>
-    formatTime(time)+'　'+ranks[i]+(name?'　'+name:'')).join('\n');
+  const archived=records.filter(row=>!ranks[row[1]]).length;
+  $('history').textContent=(archived?'累計には旧運勢の'+archived+'回を含みます。\n':'')+'直近30件\n'+records.slice(-30).reverse().map(([time,i,name])=>
+    formatTime(time)+'　'+historyRank(i)+(name?'　'+name:'')).join('\n');
   $('export').disabled=$('clear').disabled=!records.length;
 }
 // 管理者の認証状態は開いているダイアログ内に限る。設定と履歴のキーは変更しない。
@@ -829,7 +846,7 @@ const openAdmin = (() => {
   };
   $('export').onclick = () => {
     if (!canManage()) return;
-    const rows = records.map(([t,i,name,id],n)=>[n+1,formatTime(t),ranks[i],csvPrize(name),id||''].join(','));
+    const rows = records.map(([t,i,name,id],n)=>[n+1,formatTime(t),historyRank(i),csvPrize(name),id||''].join(','));
     const file = new Blob(['\uFEFF回数,抽選日時,結果,景品名,文章番号\r\n'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'});
     const link = document.createElement('a');
     link.href = URL.createObjectURL(file);
@@ -938,27 +955,7 @@ function initialFortunes() {
 休みと集中の切り替えを上手に。|打つ直前だけ狙いに意識を集めて。
 自分のための時間を確保すると吉。|練習の最後は好きな一打で締めくくって。
 素直に受け取った助言が力になります。|スイング動画を見ながら一つだけ修正を。
-穏やかな一日を大切に過ごして。|スコアと一緒に今日の良い一打も記録して。`,
-`ゆっくり開く花ほど長く楽しめます。|後半に好機あり。一打ずつ気持ちを新たに。
-今は力を蓄える時期。焦らずに。|飛ばすよりも芯に当てる練習から始めて。
-立ち止まると別の道が見えてきます。|林に入ったらまずは安全な場所へ。
-準備に時間をかけるほど後が楽に。|初打ちは短いクラブで体を慣らしましょう。
-小さな見直しが春の実りになります。|アドレスの癖を冬のうちに確認して。
-遠回りに見える道に福があります。|池を避けた刻みが次の一打を助けます。
-気になることは一つずつ解きほぐして。|修正するポイントは一日一つに絞りましょう。
-今日の経験が次の味方になります。|ミスした一打から次回の練習テーマを。
-比べる相手は昨日の自分だけで十分。|仲間の飛距離より自分の方向性を大切に。
-慌てず待てば風向きが変わります。|向かい風では力まず大きめの番手で。
-余裕を残した行動が後で役立ちます。|前半は八分の力でリズムを整えて。
-手放すことで新しい余地が生まれます。|握る力を少し抜いて滑らかな振り出しを。
-今の積み重ねが季節の先で花開きます。|家での素振りが春のラウンドの土台に。
-苦手なことにも小さな入口があります。|バンカー練習は出すことだけを目標に。
-深く考えすぎず一度休憩を。|迷ったときはボールから一歩離れましょう。
-少しずつ変えるほうが長く続きます。|新しい打ち方はまず小さな振り幅で。
-つまずいた場所こそ成長の手がかり。|苦手な距離を測り直すと次の課題が明確に。
-頼れる人に声をかけると道が開けます。|悩みは一人で抱えずコーチに相談を。
-願いに近づく歩幅は人それぞれです。|球数を追わず、一球の手応えを大切に。
-年の終わりに笑えるよう今は種まきを。|目標を手帳に書き、小さな練習から始めて。`
+穏やかな一日を大切に過ごして。|スコアと一緒に今日の良い一打も記録して。`
   ];
   const tips = `朝の散歩で足腰を軽やかに。|人とのご縁が福を呼びます。|朱色|紅白のティー
 肩をゆっくり回してから練習へ。|長く使える道具に良い出会いが。|若竹色|ボールマーカー

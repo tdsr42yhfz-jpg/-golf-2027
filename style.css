@@ -69,7 +69,7 @@ dialog button[aria-pressed=true],#save{background:var(--red);color:white}
 #status,#history{font-size:14px;color:#6a5138}
 #history{max-height:135px;overflow:auto;white-space:pre-line;margin:10px 0}
 #volume{flex:1;min-width:60px;accent-color:var(--red)}
-#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center}
+#tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
 
 #messages label{display:flex;align-items:center;gap:10px;margin:10px 0}
 #messages span{width:8.2em}
@@ -255,7 +255,7 @@ nav{right:max(3%,env(safe-area-inset-right))}
 .name{display:grid;gap:6px;margin-top:16px}
 #panel #seconds{width:6em}
 #panel #pinToggle{border:0;background:none;padding:0}
-#panel #summary{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center;margin:12px auto}
+#panel #summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;text-align:center;margin:12px auto}
 #summary>div{border:1px solid var(--line);padding:6px;border-radius:6px}
 #summary strong{display:block;color:var(--red)}
 #panel #history{line-height:1.85;max-height:260px;overflow:auto}
@@ -308,6 +308,10 @@ nav{right:max(3%,env(safe-area-inset-right))}
   #panel[open].unlocked{width:min(94vw,calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)));height:calc(96dvh - env(safe-area-inset-bottom))}
 }
 
+@media (min-width:721px) and (min-height:701px){
+  #panel[open].unlocked:has(#inventory:not([hidden])){height:min(93dvh,674px)}
+  #weights>div{padding-block:clamp(10px,1.8dvh,18px)}
+}
 /* 景品在庫。見出しと入力欄で列幅を共有する。 */
 #inventory{
   --step-bg:#f5f2ed;--field-line:#dcd5cb;--separator:#ece6dd;

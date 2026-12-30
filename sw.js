@@ -1,15 +1,17 @@
 const prefix = 'golf-2027-' + encodeURIComponent(self.registration.scope) + '-';
-const version = prefix + '8';
-const assets = ['./','index.html','style.css','app.js','scene.webp','box.webp',
+const version = prefix + '9';
+const assets = ['./?v=9','index.html?v=9','style.css?v=9','app.js?v=9','scene.webp','box.webp',
   'brush.ttf','manifest.webmanifest','180.png','192.png','512.png','OFL.txt'];
 self.addEventListener('install', e => e.waitUntil(
-  caches.open(version).then(cache => cache.addAll(assets.map(path => new Request(path,{cache:'reload'}))))
+  caches.open(version)
+    .then(cache => cache.addAll(assets.map(path => new Request(path,{cache:'reload'}))))
+    .then(() => self.skipWaiting())
 ));
 self.addEventListener('activate', e => e.waitUntil((async () => {
+  await self.clients.claim();
   for (const key of await caches.keys()) {
     if (key.startsWith(prefix) && key !== version) await caches.delete(key);
   }
-  await self.clients.claim();
 })()));
 self.addEventListener('fetch', e => {
   if (new URL(e.request.url).pathname.endsWith('.zip')) return;
